@@ -705,14 +705,26 @@ printf(i);
   }
 
   /* ---- Output ---- */
+  function outputLines(data) {
+    const out = arr(data && data.output);
+    const lines = [];
+    out.forEach((entry) => {
+      String(entry)
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .forEach((part) => lines.push(part));
+    });
+    return lines;
+  }
+
   function renderOutput(data) {
     const pane = panes.output;
     pane.replaceChildren();
-    const outputs = arr(data.output);
+    const lines = outputLines(data);
     const errors = arr(data.errors);
     const runtimeError = data.runtimeError || null;
 
-    if (errors.length > 0 && outputs.length === 0 && !runtimeError) {
+    if (errors.length > 0 && lines.length === 0 && !runtimeError) {
       pane.appendChild(empty(
         "The program did not compile",
         errors.length + (errors.length === 1 ? " problem was" : " problems were") + " found, so nothing ran. Each one is listed under the editor with its line.",
@@ -723,13 +735,13 @@ printf(i);
     }
 
     const sheet = el("div", "out-sheet");
-    if (outputs.length === 0) {
+    if (lines.length === 0) {
       sheet.appendChild(el("div", "out-empty", "The program finished without printing anything."));
     } else {
-      outputs.forEach((line, i) => {
+      lines.forEach((line, i) => {
         const row = el("div", "out-line");
         row.appendChild(el("span", "out-no", i + 1));
-        row.appendChild(el("span", "out-text", line));
+        row.appendChild(el("span", "out-text", line === "" ? "\u200B" : line));
         sheet.appendChild(row);
       });
     }
@@ -911,7 +923,6 @@ printf(i);
         numCols: [2],
         lineOf: (i) => g.items[i].line,
       });
-      // table() puts plain nodes inside cells as-is; fix the name/type cells that arrive as spans
       block.appendChild(tbl);
       pane.appendChild(block);
     });
@@ -988,7 +999,10 @@ printf(i);
       case "parser":   return data.ast ? countNodes(data.ast) + " nodes" : "no tree";
       case "semantic": return arr(data.symbols).length + " symbols";
       case "tac":      return arr(data.tac).length + " steps";
-      case "run":      return arr(data.output).length + (arr(data.output).length === 1 ? " line" : " lines");
+      case "run": {
+        const count = outputLines(data).length;
+        return count + (count === 1 ? " line" : " lines");
+      }
     }
     return "";
   }
@@ -1323,8 +1337,8 @@ printf(i);
       copyText(arr(lastData.tac).map((t) => t.index + ": " + t.text).join("\n"), "TAC copied");
     });
     copyOutBtn.addEventListener("click", () => {
-      if (!lastData || arr(lastData.output).length === 0) return toast("No output to copy yet");
-      copyText(arr(lastData.output).join("\n"), "Output copied");
+      if (!lastData || outputLines(lastData).length === 0) return toast("No output to copy yet");
+      copyText(outputLines(lastData).join("\n"), "Output copied");
     });
 
     document.addEventListener("keydown", (e) => {
