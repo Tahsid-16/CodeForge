@@ -86,9 +86,8 @@ public class Main {
     },
     input_demo: {
       name: "Reading input",
-      desc: "scanf reads values from the input box",
+      desc: "Type the values in the output when the program asks",
       lang: "c",
-      input: "4 2.5",
       code:
 `// CodeForge C Demo: User Input with scanf
 #include <stdio.h>
@@ -277,7 +276,6 @@ int main() {
   const highlight = $("highlight");
   const hlInner = $("hlInner");
   const codeEditor = $("codeEditor");
-  const stdinInput = $("stdinInput");
   const problems = $("problems");
   const problemsToggle = $("problemsToggle");
   const problemsCount = $("problemsCount");
@@ -621,8 +619,6 @@ int main() {
     if (!p) return;
     setLang(p.lang);
     codeEditor.value = p.code;
-    stdinInput.value = p.input || "";
-    store.set("cf.stdin", stdinInput.value);
     errorLines = new Map();
     renderEditor();
     updateCursor();
@@ -778,14 +774,55 @@ int main() {
     return lines;
   }
 
+  // Printed lines and typed lines, in the order they happened
+  function terminalRows(data) {
+    const rows = [];
+    const terminal = arr(data && data.terminal);
+    if (terminal.length === 0) {
+      outputLines(data).forEach((text) => rows.push({ text, typed: false }));
+      return rows;
+    }
+    terminal.forEach((entry) => {
+      if (entry.kind === "input") {
+        rows.push({ text: String(entry.text), typed: true });
+        return;
+      }
+      String(entry.text).replace(/\r\n?/g, "\n").split("\n")
+        .forEach((text) => rows.push({ text, typed: false }));
+    });
+    return rows;
+  }
+
+  function terminalInputRow(waiting, lineNo) {
+    const row = el("div", "out-line prompt");
+    row.appendChild(el("span", "out-no", lineNo));
+    const input = el("input", "term-input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Program input");
+    input.placeholder = "type a value (" + waiting.type + ") and press Enter";
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (running) return;
+      typedLines.push(input.value);
+      input.disabled = true;
+      run({ keepInput: true });
+    });
+    row.appendChild(input);
+    return { row, input };
+  }
+
   function renderOutput(data) {
     const pane = panes.output;
     pane.replaceChildren();
-    const lines = outputLines(data);
+    const rows = terminalRows(data);
     const errors = arr(data.errors);
     const runtimeError = data.runtimeError || null;
+    const waiting = data.waitingForInput || null;
 
-    if (errors.length > 0 && lines.length === 0 && !runtimeError) {
+    if (errors.length > 0 && rows.length === 0 && !runtimeError) {
       pane.appendChild(empty(
         "The program did not compile",
         errors.length + (errors.length === 1 ? " problem was" : " problems were") + " found, so nothing ran. Each one is listed under the editor with its line.",
@@ -796,21 +833,30 @@ int main() {
     }
 
     const sheet = el("div", "out-sheet");
-    if (lines.length === 0) {
+    if (rows.length === 0 && !waiting) {
       sheet.appendChild(el("div", "out-empty", "The program finished without printing anything."));
     } else {
-      lines.forEach((line, i) => {
-        const row = el("div", "out-line");
+      rows.forEach((line, i) => {
+        const row = el("div", line.typed ? "out-line typed" : "out-line");
         row.appendChild(el("span", "out-no", i + 1));
-        row.appendChild(el("span", "out-text", line === "" ? "\u200B" : line));
+        row.appendChild(el("span", "out-text", line.text === "" ? "\u200B" : line.text));
         sheet.appendChild(row);
       });
     }
+    let promptInput = null;
+    if (waiting) {
+      const prompt = terminalInputRow(waiting, rows.length + 1);
+      sheet.appendChild(prompt.row);
+      promptInput = prompt.input;
+    }
     pane.appendChild(sheet);
 
-    const inputsRead = arr(data.inputsRead);
-    if (inputsRead.length > 0) {
-      pane.appendChild(el("div", "out-end", "Input read: " + inputsRead.join("  ")));
+    if (waiting) {
+      pane.appendChild(el("div", "out-wait",
+        "The program is waiting for input (line " + waiting.line + " reads " + waiting.type +
+        "). Several values can go on one line, separated by spaces."));
+      if (promptInput) setTimeout(() => promptInput.focus(), 0);
+      return;
     }
 
     if (!runtimeError && errors.length === 0 && typeof data.exitCode === "number") {
@@ -1075,6 +1121,7 @@ int main() {
       case "semantic": return arr(data.symbols).length + " symbols";
       case "tac":      return arr(data.tac).length + " steps";
       case "run": {
+        if (data.waitingForInput) return "waiting for input";
         const count = outputLines(data).length;
         return count + (count === 1 ? " line" : " lines");
       }
@@ -1220,6 +1267,12 @@ int main() {
     renderProblems(data);
     const failed = updateStepper(data);
 
+    if (data.success && data.waitingForInput) {
+      setStatus("waiting", "Running · waiting for input");
+      activateView("output");
+      return; // not finished yet: history records the run once it ends
+    }
+
     if (data.success) {
       const warnCount = arr(data.warnings).length;
       setStatus("success", "Success (" + (data.language || LANGS[lang].label) + ")" +
@@ -1262,22 +1315,28 @@ int main() {
     activateView("output");
   }
 
-  async function run() {
+  // Lines typed into the output terminal during the current run. A new run starts
+  // with none: input can only be given while the program is running.
+  let typedLines = [];
+
+  async function run(opts) {
+    const keepInput = Boolean(opts && opts.keepInput);
     if (running) { rerunQueued = true; return; }
+    if (!keepInput) typedLines = [];
     running = true;
     clearTimeout(autoTimer);
     runBtn.disabled = true;
     runBtn.classList.add("busy");
-    runLabel.textContent = "Compiling…";
-    setStatus("busy", "Compiling…");
-    setScanning();
+    runLabel.textContent = keepInput ? "Running…" : "Compiling…";
+    setStatus("busy", keepInput ? "Running…" : "Compiling…");
+    if (!keepInput) setScanning();
 
     const started = performance.now();
     try {
       const response = await fetch("server.php", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: codeEditor.value, language: lang, input: stdinInput.value }),
+        body: JSON.stringify({ code: codeEditor.value, language: lang, input: typedLines }),
       });
       let data;
       try {
@@ -1448,11 +1507,6 @@ int main() {
 
     const savedCode = store.get("cf.code", null);
     const savedLang = store.get("cf.lang", null);
-    stdinInput.value = store.get("cf.stdin", "");
-    stdinInput.addEventListener("input", () => store.set("cf.stdin", stdinInput.value));
-    stdinInput.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
-    });
     // Code saved before 'main' became required would no longer compile: start from a preset instead
     if (savedCode !== null && savedCode !== "" && /\bmain\b/.test(savedCode)) {
       codeEditor.value = savedCode;

@@ -156,6 +156,10 @@ namespace codeforge
         runtimeError_.clear();
         exitCode_ = 0;
         inputsRead_.clear();
+        pendingWords_.clear();
+        terminal_.clear();
+        waitingForInput_ = false;
+        waitingLine_ = 0;
     }
 
     void TACInterpreter::setInput(std::istream *input)
@@ -168,16 +172,78 @@ namespace codeforge
         return inputsRead_;
     }
 
-    // Reads the next whitespace-separated word and converts it to the READ's type
-    bool TACInterpreter::readValue(const TACInstruction &instr, RuntimeValue &out)
+    void TACInterpreter::setLiveOutput(std::ostream *out)
+    {
+        liveOutput_ = out;
+    }
+
+    void TACInterpreter::setPauseAtEndOfInput(bool pause)
+    {
+        pauseAtEndOfInput_ = pause;
+    }
+
+    bool TACInterpreter::isWaitingForInput() const
+    {
+        return waitingForInput_;
+    }
+
+    const std::vector<TerminalLine> &TACInterpreter::getTerminal() const
+    {
+        return terminal_;
+    }
+
+    // Takes the next value from the line the user typed; when that line is used up,
+    // waits for the next line (a terminal sends input one line at a time)
+    bool TACInterpreter::nextInputWord(const TACInstruction &instr, std::string &word)
     {
         std::istream &in = input_ ? *input_ : std::cin;
-        std::string word;
-        if (!(in >> word))
+        while (pendingWords_.empty())
         {
-            setRuntimeError(instr.line,
-                            "The program asked for input (" + dataTypeToString(instr.resultType) +
-                                ") but there is no input left. Type values in the input box (or use --input).");
+            if (liveOutput_)
+            {
+                liveOutput_->flush(); // the prompt must be visible before we wait
+            }
+            std::string line;
+            if (!std::getline(in, line))
+            {
+                if (pauseAtEndOfInput_)
+                {
+                    waitingForInput_ = true;
+                    waitingType_ = instr.resultType;
+                    waitingLine_ = instr.line;
+                }
+                else
+                {
+                    setRuntimeError(instr.line,
+                                    "The program asked for input (" + dataTypeToString(instr.resultType) +
+                                        ") but the input ended.");
+                }
+                return false;
+            }
+            if (!line.empty() && line.back() == '\r')
+            {
+                line.pop_back();
+            }
+            terminal_.push_back(TerminalLine{true, line});
+
+            std::istringstream words(line);
+            std::string w;
+            while (words >> w)
+            {
+                pendingWords_.push_back(w);
+            }
+        }
+        word = pendingWords_.front();
+        pendingWords_.pop_front();
+        return true;
+    }
+
+    // Reads the next value and converts it to the READ's type
+    bool TACInterpreter::readValue(const TACInstruction &instr, RuntimeValue &out)
+    {
+        std::string word;
+        if (!nextInputWord(instr, word))
+        {
             return false;
         }
         inputsRead_.push_back(word);
@@ -590,7 +656,14 @@ namespace codeforge
             case TACOp::PRINT:
             {
                 RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
-                outputs_.push_back(val.toDisplayString());
+                std::string text = val.toDisplayString();
+                if (liveOutput_)
+                {
+                    *liveOutput_ << text << "\n";
+                    liveOutput_->flush();
+                }
+                terminal_.push_back(TerminalLine{false, text});
+                outputs_.push_back(std::move(text));
                 ++pc;
                 break;
             }
@@ -625,29 +698,6 @@ namespace codeforge
         return stepsExecuted_;
     }
 
-    void TACInterpreter::printOutputToTerminal(std::ostream &os) const
-    {
-        os << "=== Program Output ===\n";
-        if (outputs_.empty() && !hasRuntimeError_)
-        {
-            os << "(no output)\n";
-        }
-
-        for (const auto &line : outputs_)
-        {
-            os << line << "\n";
-        }
-
-        if (hasRuntimeError_)
-        {
-            os << "[" << runtimeError_ << "]\n";
-        }
-        else
-        {
-            os << "[Program exited with code " << exitCode_ << "]\n";
-        }
-    }
-
     std::string TACInterpreter::outputsToJson() const
     {
         std::ostringstream ss;
@@ -662,6 +712,33 @@ namespace codeforge
         }
         ss << "]";
         return ss.str();
+    }
+
+    std::string TACInterpreter::terminalToJson() const
+    {
+        std::ostringstream ss;
+        ss << "[";
+        for (size_t i = 0; i < terminal_.size(); ++i)
+        {
+            if (i > 0)
+            {
+                ss << ",";
+            }
+            ss << "{\"kind\":\"" << (terminal_[i].isInput ? "input" : "output")
+               << "\",\"text\":\"" << escapeJson(terminal_[i].text) << "\"}";
+        }
+        ss << "]";
+        return ss.str();
+    }
+
+    std::string TACInterpreter::waitingForInputToJson() const
+    {
+        if (!waitingForInput_)
+        {
+            return "null";
+        }
+        return "{\"type\":\"" + dataTypeToString(waitingType_) + "\",\"line\":" +
+               std::to_string(waitingLine_) + "}";
     }
 
     std::string TACInterpreter::runtimeErrorToJson() const

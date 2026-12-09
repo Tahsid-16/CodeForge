@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -136,10 +135,11 @@ void printUsage(const char* prog) {
               << "  --tac                     Print generated Three-Address Code (TAC)\n"
               << "  --output                  Print program execution output\n"
               << "  --all                     Print tokens, AST, Symbol Table, TAC, and Output\n"
-              << "  --input=<file>            Read program input (scanf / cin / Scanner) from a file\n"
-              << "                            (without it, input is read from the keyboard / stdin)\n"
               << "  --json                    Emit structured JSON output for Web UI\n"
-              << "  -h, --help                Show this help message\n";
+              << "  -h, --help                Show this help message\n"
+              << "\n"
+              << "When the program runs, it prints to this terminal and reads scanf / cin / Scanner\n"
+              << "input from the keyboard, just like a program built by a real compiler.\n";
 }
 
 } // namespace
@@ -159,7 +159,6 @@ int main(int argc, char* argv[]) {
     bool showTac = false;
     bool showOutput = false;
     bool jsonMode = false;
-    std::string inputFilePath;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -184,10 +183,6 @@ int main(int argc, char* argv[]) {
             showOutput = true;
         } else if (arg == "--json") {
             jsonMode = true;
-        } else if (arg.rfind("--input=", 0) == 0) {
-            inputFilePath = arg.substr(8);
-        } else if (arg == "--input" && i + 1 < argc) {
-            inputFilePath = argv[++i];
         } else if (arg.rfind("--lang=", 0) == 0) {
             if (!parseLanguageFlag(arg.substr(7), langArg)) {
                 std::cerr << "Invalid --lang value: " << arg.substr(7) << "\n";
@@ -262,24 +257,20 @@ int main(int argc, char* argv[]) {
     codeforge::TACInterpreter tacInterpreter;
     bool compiledCleanly = (astRoot != nullptr) && !errorReporter.hasErrors();
 
-    std::ifstream inputFile;
-    if (!inputFilePath.empty()) {
-        inputFile.open(inputFilePath);
-        if (!inputFile) {
-            std::cerr << "Error: could not open input file '" << inputFilePath << "'.\n";
-            return 1;
-        }
-        tacInterpreter.setInput(&inputFile);
-    }
-
+    const codeforge::TACProgram* programToRun = nullptr;
     if (compiledCleanly) {
-        const codeforge::TACProgram& tacProgram = tacGenerator.generate(*astRoot);
-        tacInterpreter.execute(tacProgram);
+        programToRun = &tacGenerator.generate(*astRoot);
     }
-
-    bool success = compiledCleanly && !tacInterpreter.hasRuntimeError();
 
     if (jsonMode) {
+        // Web IDE: the values typed so far arrive on stdin. When the program needs
+        // more, it pauses and the IDE asks the user in its terminal, then reruns
+        // with the extra line (the program is deterministic, so it replays exactly).
+        if (programToRun) {
+            tacInterpreter.setPauseAtEndOfInput(true);
+            tacInterpreter.execute(*programToRun);
+        }
+        bool success = compiledCleanly && !tacInterpreter.hasRuntimeError();
         codeforge::ASTJsonSerializer astJson;
         std::cout << "{"
                   << "\"success\":" << (success ? "true" : "false") << ","
@@ -293,6 +284,8 @@ int main(int argc, char* argv[]) {
                   << "\"runtimeError\":" << tacInterpreter.runtimeErrorToJson() << ","
                   << "\"exitCode\":" << tacInterpreter.getExitCode() << ","
                   << "\"inputsRead\":" << stringsToJson(tacInterpreter.getInputsRead()) << ","
+                  << "\"terminal\":" << tacInterpreter.terminalToJson() << ","
+                  << "\"waitingForInput\":" << tacInterpreter.waitingForInputToJson() << ","
                   << "\"warnings\":" << errorReporter.warningsToJson() << ","
                   << "\"errors\":" << errorReporter.toJson()
                   << "}\n";
@@ -331,23 +324,28 @@ int main(int argc, char* argv[]) {
         std::cout << "\n";
     }
 
-    if (showOutput) {
-        tacInterpreter.printOutputToTerminal();
-        std::cout << "\n";
-    }
-
-    if (tacInterpreter.hasRuntimeError()) {
-        if (!showOutput) {
-            std::cout << "[" << tacInterpreter.getRuntimeError() << "]\n";
-        }
-        return 1;
-    }
-
     std::cout << "Semantic analysis passed with 0 errors";
     if (errorReporter.warningCount() > 0) {
         std::cout << " and " << errorReporter.warningCount()
                   << (errorReporter.warningCount() == 1 ? " warning" : " warnings");
     }
     std::cout << ".\n";
+
+    // Compiling and running are separate steps: the program only runs (and only
+    // asks for input) when its output was requested
+    if (!showOutput || !programToRun) {
+        return 0;
+    }
+
+    std::cout << "\n=== Program Output ===\n";
+    std::cout.flush();
+    tacInterpreter.setLiveOutput(&std::cout); // prints appear as they happen; input is typed here
+    tacInterpreter.execute(*programToRun);
+
+    if (tacInterpreter.hasRuntimeError()) {
+        std::cout << "[" << tacInterpreter.getRuntimeError() << "]\n";
+        return 1;
+    }
+    std::cout << "[Program exited with code " << tacInterpreter.getExitCode() << "]\n";
     return 0;
 }

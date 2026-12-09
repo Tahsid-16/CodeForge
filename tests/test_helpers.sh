@@ -42,11 +42,15 @@ _split_args() {
     RUN_EXPECT=("$@")
 }
 
+# The program's keyboard input comes from the file in TEST_INPUT, like typing it
+# into the terminal (no input at all when TEST_INPUT is not set):
+#   TEST_INPUT="$TMP_DIR/numbers.txt" assert_pass_contains ...
 _run() {
+    local stdin_file="${TEST_INPUT:-/dev/null}"
     if [ ${#RUN_FLAGS[@]} -gt 0 ]; then
-        RUN_OUTPUT=$("$COMPILER" "$RUN_FILE" "${RUN_FLAGS[@]}" 2>&1)
+        RUN_OUTPUT=$("$COMPILER" "$RUN_FILE" "${RUN_FLAGS[@]}" < "$stdin_file" 2>&1)
     else
-        RUN_OUTPUT=$("$COMPILER" "$RUN_FILE" 2>&1)
+        RUN_OUTPUT=$("$COMPILER" "$RUN_FILE" < "$stdin_file" 2>&1)
     fi
     RUN_STATUS=$?
 }

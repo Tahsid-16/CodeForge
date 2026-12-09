@@ -129,9 +129,8 @@ int main() {
     return 0;
 }
 EOF2
-echo "1 2" > "$TMP_DIR/input_tokens.txt"
 assert_pass_contains "scanf, &, cin and >> tokens" \
-    "$TMP_DIR/input_tokens.cpp" --tokens --input "$TMP_DIR/input_tokens.txt" \
+    "$TMP_DIR/input_tokens.cpp" --tokens \
     --expect "TOK_SCANF" "TOK_AMP             &" "TOK_CIN" "TOK_SHR             >>"
 
 finish_tests "Lexer"

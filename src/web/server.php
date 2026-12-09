@@ -18,6 +18,8 @@ function sendJsonError(int $statusCode, string $message, array $extra = []): voi
         'runtimeError' => null,
         'exitCode'     => 0,
         'inputsRead'   => [],
+        'terminal'     => [],
+        'waitingForInput' => null,
         'warnings'     => [],
         'errors'       => [
             [
@@ -57,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['health'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonError(405, 'Method Not Allowed. Send a POST request with JSON { "code": "...", "language": "c|cpp|java|auto", "input": "..." }.');
+    sendJsonError(405, 'Method Not Allowed. Send a POST request with JSON { "code": "...", "language": "c|cpp|java|auto", "input": ["line typed in the terminal", ...] }.');
 }
 
 if ($compilerPath === null) {
@@ -95,8 +97,22 @@ if (!isset($langMap[$langRaw])) {
     sendJsonError(400, 'Invalid language selection. Allowed values: auto, c, cpp, java.');
 }
 
-// Program input for scanf / cin / Scanner (optional)
-$stdinText = isset($payload['input']) && is_string($payload['input']) ? $payload['input'] : '';
+// Lines the user has typed into the output terminal so far, for scanf / cin / Scanner.
+// The program is run again with these lines on stdin; when it needs one more line it
+// stops and reports 'waitingForInput', and the page asks the user for it.
+$inputLines = [];
+if (isset($payload['input']) && is_array($payload['input'])) {
+    if (count($payload['input']) > 1000) {
+        sendJsonError(413, 'Too many input lines (limit 1000).');
+    }
+    foreach ($payload['input'] as $line) {
+        if (!is_string($line)) {
+            sendJsonError(400, 'Each input line must be a string.');
+        }
+        $inputLines[] = str_replace(["\r", "\n"], ' ', $line);
+    }
+}
+$stdinText = count($inputLines) > 0 ? implode("\n", $inputLines) . "\n" : '';
 
 // Basic payload size limit (64 KB)
 if (strlen($code) > 65536) {
@@ -128,11 +144,11 @@ try {
         $tempFile,
         '--json',
         '--lang=' . $langFlag,
-        '--input=' . $inputFile,
     ];
 
+    // stdin comes from a file, so a large input can never block the pipes
     $descriptors = [
-        0 => ['pipe', 'r'],
+        0 => ['file', $inputFile, 'r'],
         1 => ['pipe', 'w'],
         2 => ['pipe', 'w'],
     ];
@@ -142,7 +158,6 @@ try {
         sendJsonError(500, 'Failed to launch codeforge_compiler process.');
     }
 
-    fclose($pipes[0]);
     $stdout = stream_get_contents($pipes[1]);
     $stderr = stream_get_contents($pipes[2]);
     fclose($pipes[1]);

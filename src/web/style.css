@@ -462,36 +462,6 @@ kbd {
 .t-op { color: var(--s-op); }
 .t-pun { color: var(--s-pun); }
 
-/* ---------- Program input (stdin) ---------- */
-.stdin-box {
-  background: var(--sheet);
-  border: 1px solid var(--rule-2);
-  border-radius: 3px;
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-}
-.stdin-box:focus-within { border-color: var(--pen-line); }
-.stdin-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 14px 0;
-  min-width: 0;
-}
-.stdin-input {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  outline: none;
-  resize: vertical;
-  min-height: 2.6em;
-  padding: 6px 14px 8px;
-}
-
 /* ---------- Problems (margin notes) ---------- */
 .notes {
   background: var(--sheet);
@@ -716,6 +686,23 @@ kbd {
 .out-text { white-space: pre-wrap; word-break: break-word; }
 .out-empty { padding: 8px 14px; color: var(--mute); font-style: italic; }
 .out-end { margin-top: 10px; font-size: 12.5px; color: var(--mute); }
+/* Lines the user typed into the program while it ran */
+.out-line.typed .out-text { color: var(--pen); font-weight: 600; }
+.out-line.typed .out-no::after { content: ">"; margin-left: 2px; }
+.out-line.prompt { background: var(--pen-soft); }
+.term-input {
+  font: inherit;
+  color: var(--pen);
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  outline: none;
+  width: 100%;
+  padding: 0;
+  caret-color: var(--pen);
+}
+.term-input::placeholder { color: var(--mute); font-weight: 400; font-style: italic; }
+.out-wait { margin-top: 10px; font-size: 12.5px; color: var(--pen); }
 
 .alert {
   margin-top: 12px;
@@ -866,6 +853,8 @@ div.ast-row.leaf { padding-left: 22px; }
 .badge-success { color: var(--ok); background: var(--ok-soft); }
 .badge-error { color: var(--err); background: var(--err-soft); }
 .badge-runtime { color: var(--warn); background: var(--warn-soft); }
+.badge-waiting { color: var(--pen); background: var(--pen-soft); }
+.badge-waiting::before { animation: blink 1.4s ease-in-out infinite; }
 
 /* ---------- Toast ---------- */
 .toast {

@@ -207,31 +207,57 @@ assert_pass_contains "Variable named t0 is not overwritten by temporaries" \
     "$TMP_DIR/temp_names.c" --json --lang c \
     --expect '"success":true' '"output":["7","3"]'
 
-# 14. User input: scanf, cin and Scanner read from --input
+# 14. User input: the running program reads scanf / cin / Scanner from the
+# keyboard (here: a file sent to its stdin, as if typed into the terminal)
 echo "3 4.5" > "$TMP_DIR/in_scanf.txt"
-assert_pass_contains "scanf reads an int and a float" \
-    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_scanf.txt" \
+TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "scanf reads an int and a float" \
+    tests/valid/input_scanf.c --json \
     --expect '"success":true' '"output":["Enter an int and a float:","7.5"]' \
-             '"text":"a#1 = read int"' '"text":"b#1 = read float"' '"inputsRead":["3","4.5"]'
+             '"text":"a#1 = read int"' '"text":"b#1 = read float"' '"inputsRead":["3","4.5"]' \
+             '"terminal":[{"kind":"output","text":"Enter an int and a float:"},{"kind":"input","text":"3 4.5"},{"kind":"output","text":"7.5"}]'
 
 printf '6\n7\n1\n' > "$TMP_DIR/in_cin.txt"
-assert_pass_contains "cin >> a >> b reads values across lines" \
-    tests/valid/input_cin.cpp --json --input "$TMP_DIR/in_cin.txt" \
+TEST_INPUT="$TMP_DIR/in_cin.txt" assert_pass_contains "cin >> a >> b reads values across lines" \
+    tests/valid/input_cin.cpp --json \
     --expect '"success":true' '"output":["42","true"]'
 
 echo "5 2.5 TRUE" > "$TMP_DIR/in_scanner.txt"
-assert_pass_contains "Java Scanner nextInt / nextFloat / nextBoolean" \
-    tests/valid/InputScanner.java --json --input "$TMP_DIR/in_scanner.txt" \
+TEST_INPUT="$TMP_DIR/in_scanner.txt" assert_pass_contains "Java Scanner nextInt / nextFloat / nextBoolean" \
+    tests/valid/InputScanner.java --json \
     --expect '"success":true' '"output":["7.5","true"]' '"text":"t0 = read int"'
 
 echo "abc" > "$TMP_DIR/in_bad.txt"
-assert_fail_contains "Input that is not a number is a runtime error" \
-    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_bad.txt" \
+TEST_INPUT="$TMP_DIR/in_bad.txt" assert_fail_contains "Input that is not a number is a runtime error" \
+    tests/valid/input_scanf.c --json \
     --expect '"success":false' "Input 'abc' is not a valid int."
 
-: > "$TMP_DIR/in_empty.txt"
-assert_fail_contains "Running out of input is a runtime error" \
-    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_empty.txt" \
-    --expect '"success":false' "asked for input (int) but there is no input left"
+# In the terminal, the prompt is printed before the program waits for the keyboard
+TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "Terminal run prints the prompt, reads input, then continues" \
+    tests/valid/input_scanf.c --output \
+    --expect "=== Program Output ===
+Enter an int and a float:
+7.5
+[Program exited with code 0]"
+
+assert_fail_contains "Terminal run stops when the input ends" \
+    tests/valid/input_scanf.c --output \
+    --expect "Enter an int and a float:" "[Runtime Error at line 7: The program asked for input (int) but the input ended.]"
+
+assert_output_lacks "Compiling without --output does not run the program or ask for input" \
+    tests/valid/input_scanf.c --tac --expect "=== Program Output ===" "[Program exited" "Runtime Error"
+
+# Web IDE: with no more input the program pauses and says what it is waiting for
+assert_pass_contains "JSON run pauses and reports the value it is waiting for" \
+    tests/valid/input_scanf.c --json \
+    --expect '"success":true' '"waitingForInput":{"type":"int","line":7}' \
+             '"terminal":[{"kind":"output","text":"Enter an int and a float:"}]'
+
+echo "3" > "$TMP_DIR/in_partial.txt"
+TEST_INPUT="$TMP_DIR/in_partial.txt" assert_pass_contains "One typed line is used, then it waits for the next value" \
+    tests/valid/input_scanf.c --json \
+    --expect '"waitingForInput":{"type":"float","line":7}' '{"kind":"input","text":"3"}'
+
+TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "A finished program is not waiting for input" \
+    tests/valid/input_scanf.c --json --expect '"waitingForInput":null'
 
 finish_tests "Codegen"
