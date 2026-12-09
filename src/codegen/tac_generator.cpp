@@ -31,8 +31,6 @@ TACOp TACGenerator::mapBinaryOp(Operator op) {
         case Operator::GT:  return TACOp::GT;
         case Operator::LE:  return TACOp::LE;
         case Operator::GE:  return TACOp::GE;
-        case Operator::AND: return TACOp::AND;
-        case Operator::OR:  return TACOp::OR;
         default:            return TACOp::ASSIGN;
     }
 }
@@ -102,6 +100,11 @@ void TACGenerator::visit(IdentifierNode& node) {
 }
 
 void TACGenerator::visit(BinaryExprNode& node) {
+    if (node.op == Operator::AND || node.op == Operator::OR) {
+        emitShortCircuit(node);
+        return;
+    }
+
     Operand lhs;
     if (node.left) {
         node.left->accept(*this);
@@ -127,6 +130,36 @@ void TACGenerator::visit(BinaryExprNode& node) {
     ));
 
     lastExpr_ = Operand{std::move(temp), false, node.inferredType};
+}
+
+// Lowers && / || with jumps so the right operand is only evaluated when needed:
+//   a && b:  t = a; ifFalse t goto Lend; t = b; Lend:
+//   a || b:  t = a; if t goto Lend;      t = b; Lend:
+// This is what makes  (d != 0 && 10 / d > 1)  safe when d is 0.
+void TACGenerator::emitShortCircuit(BinaryExprNode& node) {
+    std::string result = newTemp();
+    std::string endLabel = newLabel();
+
+    if (node.left) {
+        node.left->accept(*this);
+    }
+    program_.emit(TACInstruction(
+        TACOp::ASSIGN, result, lastExpr_.value, "", node.line, lastExpr_.isString, false, DataType::BOOL
+    ));
+    program_.emit(TACInstruction(
+        node.op == Operator::AND ? TACOp::IF_FALSE : TACOp::IF_TRUE,
+        endLabel, result, "", node.line
+    ));
+
+    if (node.right) {
+        node.right->accept(*this);
+    }
+    program_.emit(TACInstruction(
+        TACOp::ASSIGN, result, lastExpr_.value, "", node.line, lastExpr_.isString, false, DataType::BOOL
+    ));
+    program_.emit(TACInstruction(TACOp::LABEL, endLabel, "", "", node.line));
+
+    lastExpr_ = Operand{std::move(result), false, DataType::BOOL};
 }
 
 void TACGenerator::visit(UnaryExprNode& node) {

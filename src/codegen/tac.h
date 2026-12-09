@@ -33,14 +33,12 @@ enum class TACOp {
     LE,
     GE,
 
-    // Logical
-    AND,
-    OR,
-
     // Control Flow & I/O
+    // (&& and || have no TAC op: they are lowered to jumps so they short-circuit)
     LABEL,
     GOTO,
     IF_FALSE,
+    IF_TRUE,
     PRINT
 };
 

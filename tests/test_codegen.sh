@@ -212,6 +212,18 @@ printf(m / -1);
 EOF2
 assert_pass_contains "Float precision & 32-bit int wrap-around"     "$TMP_DIR/precision.c" --json --lang c     --expect '"success":true' '"output":["3.14159265","-2147483648","-2147483648"]'
 
+# 11. && and || short-circuit (right side is skipped when the result is already known)
+cat << 'EOF2' > "$TMP_DIR/short_circuit.c"
+int d = 0;
+if (d != 0 && 10 / d > 1) { printf("bad"); }
+if (d == 0 || 10 / d > 1) { printf("or-ok"); }
+bool both = true && false;
+bool either = false || true;
+printf(both);
+printf(either);
+EOF2
+assert_pass_contains "Short-circuit && and || skip the right operand"     "$TMP_DIR/short_circuit.c" --json --lang c     --expect '"success":true' '"output":["or-ok","false","true"]' '"op":"IF_TRUE"'
+
 echo "----------------------------------------"
 echo "Codegen Test Summary: $PASS passed, $FAIL failed"
 

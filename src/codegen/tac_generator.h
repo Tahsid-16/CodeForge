@@ -28,6 +28,8 @@ private:
     static TACOp mapUnaryOp(Operator op);
     static std::string defaultLiteralForType(DataType type);
 
+    void emitShortCircuit(BinaryExprNode& node);
+
 public:
     TACGenerator() = default;
 

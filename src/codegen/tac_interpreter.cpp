@@ -238,9 +238,11 @@ namespace codeforge
             }
 
             case TACOp::IF_FALSE:
+            case TACOp::IF_TRUE:
             {
                 RuntimeValue cond = resolveOperand(instr.arg1, instr.arg1IsString);
-                if (!cond.asBool())
+                bool jump = (instr.op == TACOp::IF_TRUE) ? cond.asBool() : !cond.asBool();
+                if (jump)
                 {
                     auto it = labelPositions.find(instr.result);
                     if (it == labelPositions.end())
@@ -440,24 +442,6 @@ namespace codeforge
                     res = (a >= b);
 
                 env_[instr.result] = RuntimeValue::makeBool(res);
-                ++pc;
-                break;
-            }
-
-            case TACOp::AND:
-            {
-                RuntimeValue lhs = resolveOperand(instr.arg1, instr.arg1IsString);
-                RuntimeValue rhs = resolveOperand(instr.arg2, instr.arg2IsString);
-                env_[instr.result] = RuntimeValue::makeBool(lhs.asBool() && rhs.asBool());
-                ++pc;
-                break;
-            }
-
-            case TACOp::OR:
-            {
-                RuntimeValue lhs = resolveOperand(instr.arg1, instr.arg1IsString);
-                RuntimeValue rhs = resolveOperand(instr.arg2, instr.arg2IsString);
-                env_[instr.result] = RuntimeValue::makeBool(lhs.asBool() || rhs.asBool());
                 ++pc;
                 break;
             }

@@ -21,11 +21,10 @@ std::string tacOpToString(TACOp op) {
         case TACOp::GT:       return "GT";
         case TACOp::LE:       return "LE";
         case TACOp::GE:       return "GE";
-        case TACOp::AND:      return "AND";
-        case TACOp::OR:       return "OR";
         case TACOp::LABEL:    return "LABEL";
         case TACOp::GOTO:     return "GOTO";
         case TACOp::IF_FALSE: return "IF_FALSE";
+        case TACOp::IF_TRUE:  return "IF_TRUE";
         case TACOp::PRINT:    return "PRINT";
     }
     return "UNKNOWN";
@@ -70,11 +69,10 @@ std::string TACInstruction::toString() const {
         case TACOp::GT:       return result + " = " + a1 + " > " + a2;
         case TACOp::LE:       return result + " = " + a1 + " <= " + a2;
         case TACOp::GE:       return result + " = " + a1 + " >= " + a2;
-        case TACOp::AND:      return result + " = " + a1 + " && " + a2;
-        case TACOp::OR:       return result + " = " + a1 + " || " + a2;
         case TACOp::LABEL:    return result + ":";
         case TACOp::GOTO:     return "goto " + result;
         case TACOp::IF_FALSE: return "ifFalse " + a1 + " goto " + result;
+        case TACOp::IF_TRUE:  return "if " + a1 + " goto " + result;
         case TACOp::PRINT:    return "print " + a1;
     }
     return "";
