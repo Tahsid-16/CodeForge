@@ -26,6 +26,7 @@ std::string tacOpToString(TACOp op) {
         case TACOp::IF_FALSE: return "IF_FALSE";
         case TACOp::IF_TRUE:  return "IF_TRUE";
         case TACOp::PRINT:    return "PRINT";
+        case TACOp::READ:     return "READ";
         case TACOp::RETURN:   return "RETURN";
     }
     return "UNKNOWN";
@@ -75,6 +76,7 @@ std::string TACInstruction::toString() const {
         case TACOp::IF_FALSE: return "ifFalse " + a1 + " goto " + result;
         case TACOp::IF_TRUE:  return "if " + a1 + " goto " + result;
         case TACOp::PRINT:    return "print " + a1;
+        case TACOp::READ:     return result + " = read " + dataTypeToString(resultType);
         case TACOp::RETURN:   return a1.empty() ? "return" : "return " + a1;
     }
     return "";

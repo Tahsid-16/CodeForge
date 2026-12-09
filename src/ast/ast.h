@@ -25,6 +25,10 @@ class IfNode;
 class WhileNode;
 class ForNode;
 class ReturnNode;
+class InputNode;
+class ScannerDeclNode;
+class ScannerCallNode;
+class ExprStmtNode;
 class IncludeNode;
 class MainFunctionNode;
 class ProgramNode;
@@ -48,6 +52,7 @@ public:
     virtual void visit(IdentifierNode& node) = 0;
     virtual void visit(BinaryExprNode& node) = 0;
     virtual void visit(UnaryExprNode& node) = 0;
+    virtual void visit(ScannerCallNode& node) = 0;
 
     // Statements & Root
     virtual void visit(VarDeclNode& node) = 0;
@@ -58,6 +63,9 @@ public:
     virtual void visit(WhileNode& node) = 0;
     virtual void visit(ForNode& node) = 0;
     virtual void visit(ReturnNode& node) = 0;
+    virtual void visit(InputNode& node) = 0;
+    virtual void visit(ScannerDeclNode& node) = 0;
+    virtual void visit(ExprStmtNode& node) = 0;
     virtual void visit(IncludeNode& node) = 0;
     virtual void visit(MainFunctionNode& node) = 0;
     virtual void visit(ProgramNode& node) = 0;
@@ -283,6 +291,73 @@ public:
 
     ForNode(StmtNode* initStmt, ExprNode* condExpr, StmtNode* updateStmt, StmtNode* loopBody, int ln = 0)
         : StmtNode(ln), init(initStmt), condition(condExpr), update(updateStmt), body(loopBody) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// ============================================================================
+// User Input
+// ============================================================================
+
+// One variable that input is read into
+struct InputTarget {
+    std::string name;
+    bool hasAddressOf;          // scanf: was it written as &x ?
+    int line;
+    int resolvedScopeId = -1;   // set by SemanticAnalyzer
+    DataType type = DataType::UNKNOWN;
+
+    InputTarget(std::string varName, bool addressOf, int ln)
+        : name(std::move(varName)), hasAddressOf(addressOf), line(ln) {}
+};
+
+// scanf("%d %f", &a, &b);   cin >> a >> b;
+class InputNode : public StmtNode {
+public:
+    InputFlavor flavor;
+    std::string format;               // scanf format string ("" for cin)
+    std::vector<InputTarget> targets;
+    bool stdQualified = false;        // std::cin (true) vs cin (false)
+
+    InputNode(InputFlavor flv, std::string fmt, int ln = 0)
+        : StmtNode(ln), flavor(flv), format(std::move(fmt)) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// Java: Scanner sc = new Scanner(System.in);
+class ScannerDeclNode : public StmtNode {
+public:
+    std::string name;
+    std::string source;        // must be "System.in"
+    int resolvedScopeId = -1;
+
+    ScannerDeclNode(std::string varName, std::string src, int ln = 0)
+        : StmtNode(ln), name(std::move(varName)), source(std::move(src)) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// Java: sc.nextInt()  sc.nextFloat()  sc.nextBoolean()  sc.close()
+class ScannerCallNode : public ExprNode {
+public:
+    std::string scannerName;
+    std::string method;
+    int resolvedScopeId = -1;
+
+    ScannerCallNode(std::string scanner, std::string methodName, int ln = 0)
+        : ExprNode(ln), scannerName(std::move(scanner)), method(std::move(methodName)) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// A call used as a whole statement:  sc.close();  sc.nextInt();
+class ExprStmtNode : public StmtNode {
+public:
+    std::unique_ptr<ExprNode> expression;
+
+    explicit ExprStmtNode(ExprNode* expr, int ln = 0)
+        : StmtNode(ln), expression(expr) {}
 
     void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
 };

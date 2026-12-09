@@ -462,6 +462,36 @@ kbd {
 .t-op { color: var(--s-op); }
 .t-pun { color: var(--s-pun); }
 
+/* ---------- Program input (stdin) ---------- */
+.stdin-box {
+  background: var(--sheet);
+  border: 1px solid var(--rule-2);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.stdin-box:focus-within { border-color: var(--pen-line); }
+.stdin-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 0;
+  min-width: 0;
+}
+.stdin-input {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  min-height: 2.6em;
+  padding: 6px 14px 8px;
+}
+
 /* ---------- Problems (margin notes) ---------- */
 .notes {
   background: var(--sheet);

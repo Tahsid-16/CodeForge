@@ -45,6 +45,7 @@ public:
     void visit(IdentifierNode& node) override;
     void visit(BinaryExprNode& node) override;
     void visit(UnaryExprNode& node) override;
+    void visit(ScannerCallNode& node) override;
 
     // Statement & root visitors
     void visit(VarDeclNode& node) override;
@@ -55,6 +56,9 @@ public:
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
     void visit(ReturnNode& node) override;
+    void visit(InputNode& node) override;
+    void visit(ScannerDeclNode& node) override;
+    void visit(ExprStmtNode& node) override;
     void visit(IncludeNode& node) override;
     void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -115,6 +116,16 @@ std::string tokensToJson(const std::vector<TokenInfo>& tokens) {
     return ss.str();
 }
 
+std::string stringsToJson(const std::vector<std::string>& values) {
+    std::ostringstream ss;
+    ss << "[";
+    for (size_t i = 0; i < values.size(); ++i) {
+        ss << (i ? "," : "") << "\"" << escapeJson(values[i]) << "\"";
+    }
+    ss << "]";
+    return ss.str();
+}
+
 void printUsage(const char* prog) {
     std::cout << "Usage: " << prog << " <source_file> [options]\n"
               << "Options:\n"
@@ -125,6 +136,8 @@ void printUsage(const char* prog) {
               << "  --tac                     Print generated Three-Address Code (TAC)\n"
               << "  --output                  Print program execution output\n"
               << "  --all                     Print tokens, AST, Symbol Table, TAC, and Output\n"
+              << "  --input=<file>            Read program input (scanf / cin / Scanner) from a file\n"
+              << "                            (without it, input is read from the keyboard / stdin)\n"
               << "  --json                    Emit structured JSON output for Web UI\n"
               << "  -h, --help                Show this help message\n";
 }
@@ -146,6 +159,7 @@ int main(int argc, char* argv[]) {
     bool showTac = false;
     bool showOutput = false;
     bool jsonMode = false;
+    std::string inputFilePath;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -170,6 +184,10 @@ int main(int argc, char* argv[]) {
             showOutput = true;
         } else if (arg == "--json") {
             jsonMode = true;
+        } else if (arg.rfind("--input=", 0) == 0) {
+            inputFilePath = arg.substr(8);
+        } else if (arg == "--input" && i + 1 < argc) {
+            inputFilePath = argv[++i];
         } else if (arg.rfind("--lang=", 0) == 0) {
             if (!parseLanguageFlag(arg.substr(7), langArg)) {
                 std::cerr << "Invalid --lang value: " << arg.substr(7) << "\n";
@@ -244,6 +262,16 @@ int main(int argc, char* argv[]) {
     codeforge::TACInterpreter tacInterpreter;
     bool compiledCleanly = (astRoot != nullptr) && !errorReporter.hasErrors();
 
+    std::ifstream inputFile;
+    if (!inputFilePath.empty()) {
+        inputFile.open(inputFilePath);
+        if (!inputFile) {
+            std::cerr << "Error: could not open input file '" << inputFilePath << "'.\n";
+            return 1;
+        }
+        tacInterpreter.setInput(&inputFile);
+    }
+
     if (compiledCleanly) {
         const codeforge::TACProgram& tacProgram = tacGenerator.generate(*astRoot);
         tacInterpreter.execute(tacProgram);
@@ -264,6 +292,7 @@ int main(int argc, char* argv[]) {
                   << "\"output\":" << tacInterpreter.outputsToJson() << ","
                   << "\"runtimeError\":" << tacInterpreter.runtimeErrorToJson() << ","
                   << "\"exitCode\":" << tacInterpreter.getExitCode() << ","
+                  << "\"inputsRead\":" << stringsToJson(tacInterpreter.getInputsRead()) << ","
                   << "\"errors\":" << errorReporter.toJson()
                   << "}\n";
         return success ? 0 : 1;

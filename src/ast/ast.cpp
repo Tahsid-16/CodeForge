@@ -183,6 +183,38 @@ void ASTPrinter::visit(ReturnNode& node) {
     }
 }
 
+void ASTPrinter::visit(ScannerCallNode& node) {
+    writeHeader("ScannerCall(" + node.scannerName + "." + node.method + "()) : " +
+                dataTypeToString(node.inferredType) + " [line " + std::to_string(node.line) + "]");
+}
+
+void ASTPrinter::visit(InputNode& node) {
+    std::string targets;
+    for (size_t i = 0; i < node.targets.size(); ++i) {
+        const auto& t = node.targets[i];
+        targets += (i ? ", " : "") + std::string(t.hasAddressOf ? "&" : "") + t.name;
+        if (t.resolvedScopeId >= 0) {
+            targets += " scope#" + std::to_string(t.resolvedScopeId);
+        }
+    }
+    std::string format = node.flavor == InputFlavor::C_SCANF ? "\"" + escapeJson(node.format) + "\", " : "";
+    writeHeader("Input(" + inputFlavorToString(node.flavor) + ": " + format + targets +
+                ") [line " + std::to_string(node.line) + "]");
+}
+
+void ASTPrinter::visit(ScannerDeclNode& node) {
+    std::string scopeInfo = node.resolvedScopeId >= 0
+                                ? ", scope#" + std::to_string(node.resolvedScopeId)
+                                : "";
+    writeHeader("ScannerDecl(" + node.name + " = new Scanner(" + node.source + ")" + scopeInfo +
+                ") [line " + std::to_string(node.line) + "]");
+}
+
+void ASTPrinter::visit(ExprStmtNode& node) {
+    writeHeader("ExprStmt [line " + std::to_string(node.line) + "]");
+    visitChild(node.expression.get(), "expr", true);
+}
+
 void ASTPrinter::visit(IncludeNode& node) {
     std::string text;
     switch (node.kind) {
@@ -398,6 +430,55 @@ void ASTJsonSerializer::visit(ReturnNode& node) {
          << "\"line\":" << node.line << ","
          << "\"value\":";
     visitOrNull(node.value.get());
+    out_ << "}";
+}
+
+void ASTJsonSerializer::visit(ScannerCallNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"ScannerCall\","
+         << "\"line\":" << node.line << ","
+         << "\"name\":\"" << escapeJson(node.scannerName + "." + node.method + "()") << "\","
+         << "\"inferredType\":\"" << escapeJson(dataTypeToString(node.inferredType)) << "\","
+         << "\"resolvedScopeId\":" << node.resolvedScopeId
+         << "}";
+}
+
+void ASTJsonSerializer::visit(InputNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"Input\","
+         << "\"line\":" << node.line << ","
+         << "\"flavor\":\"" << escapeJson(inputFlavorToString(node.flavor)) << "\","
+         << "\"format\":\"" << escapeJson(node.format) << "\","
+         << "\"targets\":[";
+    for (size_t i = 0; i < node.targets.size(); ++i) {
+        const auto& t = node.targets[i];
+        out_ << (i ? "," : "") << "{"
+             << "\"nodeType\":\"InputTarget\","
+             << "\"line\":" << t.line << ","
+             << "\"name\":\"" << escapeJson(t.name) << "\","
+             << "\"inferredType\":\"" << escapeJson(dataTypeToString(t.type)) << "\","
+             << "\"resolvedScopeId\":" << t.resolvedScopeId
+             << "}";
+    }
+    out_ << "]}";
+}
+
+void ASTJsonSerializer::visit(ScannerDeclNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"ScannerDecl\","
+         << "\"line\":" << node.line << ","
+         << "\"name\":\"" << escapeJson(node.name) << "\","
+         << "\"varType\":\"Scanner\","
+         << "\"resolvedScopeId\":" << node.resolvedScopeId
+         << "}";
+}
+
+void ASTJsonSerializer::visit(ExprStmtNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"ExprStmt\","
+         << "\"line\":" << node.line << ","
+         << "\"expression\":";
+    visitOrNull(node.expression.get());
     out_ << "}";
 }
 

@@ -84,6 +84,29 @@ public class Main {
 }
 `
     },
+    input_demo: {
+      name: "Reading input",
+      desc: "scanf reads values from the input box",
+      lang: "c",
+      input: "4 2.5",
+      code:
+`// CodeForge C Demo: User Input with scanf
+#include <stdio.h>
+
+int main() {
+    int count;
+    float price;
+
+    printf("Enter count and price:");
+    scanf("%d %f", &count, &price);
+
+    float total = count * price;
+    printf("Total:");
+    printf(total);
+    return 0;
+}
+`
+    },
     strings_shadow: {
       name: "Strings & shadowing",
       desc: "The same name in nested blocks",
@@ -254,6 +277,7 @@ int main() {
   const highlight = $("highlight");
   const hlInner = $("hlInner");
   const codeEditor = $("codeEditor");
+  const stdinInput = $("stdinInput");
   const problems = $("problems");
   const problemsToggle = $("problemsToggle");
   const problemsCount = $("problemsCount");
@@ -597,6 +621,8 @@ int main() {
     if (!p) return;
     setLang(p.lang);
     codeEditor.value = p.code;
+    stdinInput.value = p.input || "";
+    store.set("cf.stdin", stdinInput.value);
     errorLines = new Map();
     renderEditor();
     updateCursor();
@@ -781,6 +807,11 @@ int main() {
       });
     }
     pane.appendChild(sheet);
+
+    const inputsRead = arr(data.inputsRead);
+    if (inputsRead.length > 0) {
+      pane.appendChild(el("div", "out-end", "Input read: " + inputsRead.join("  ")));
+    }
 
     if (!runtimeError && errors.length === 0 && typeof data.exitCode === "number") {
       pane.appendChild(el("div", "out-end", "Program exited with code " + data.exitCode));
@@ -978,7 +1009,7 @@ int main() {
     const o = String(op || "").toUpperCase();
     if (o === "LABEL") return "label";
     if (/JUMP|GOTO|IF|BRANCH|JMP|BR/.test(o)) return "control";
-    if (/PRINT|OUT|CALL|RETURN|WRITE|PARAM/.test(o)) return "io";
+    if (/PRINT|READ|OUT|CALL|RETURN|WRITE|PARAM/.test(o)) return "io";
     return "";
   }
 
@@ -1237,7 +1268,7 @@ int main() {
       const response = await fetch("server.php", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: codeEditor.value, language: lang }),
+        body: JSON.stringify({ code: codeEditor.value, language: lang, input: stdinInput.value }),
       });
       let data;
       try {
@@ -1408,7 +1439,13 @@ int main() {
 
     const savedCode = store.get("cf.code", null);
     const savedLang = store.get("cf.lang", null);
-    if (savedCode !== null && savedCode !== "") {
+    stdinInput.value = store.get("cf.stdin", "");
+    stdinInput.addEventListener("input", () => store.set("cf.stdin", stdinInput.value));
+    stdinInput.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+    });
+    // Code saved before 'main' became required would no longer compile: start from a preset instead
+    if (savedCode !== null && savedCode !== "" && /\bmain\b/.test(savedCode)) {
       codeEditor.value = savedCode;
       setLang(savedLang || "cpp", false);
       activePreset = Object.keys(PRESETS).find((k) => PRESETS[k].code === savedCode) || null;

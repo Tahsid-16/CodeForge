@@ -175,6 +175,12 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
 "out"                   { return recordToken("TOK_OUT", TOK_OUT); }
 "println"               { return recordToken("TOK_PRINTLN", TOK_PRINTLN); }
 
+    /* User Input Keywords (C scanf, C++ cin, Java Scanner) */
+"scanf"                 { return recordToken("TOK_SCANF", TOK_SCANF); }
+"cin"                   { return recordToken("TOK_CIN", TOK_CIN); }
+"Scanner"               { return recordToken("TOK_SCANNER", TOK_SCANNER); }
+"new"                   { return recordToken("TOK_NEW", TOK_NEW); }
+
     /* Multi-Character Operators */
 "=="                    { return recordToken("TOK_EQ", TOK_EQ); }
 "!="                    { return recordToken("TOK_NEQ", TOK_NEQ); }
@@ -183,6 +189,7 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
 "&&"                    { return recordToken("TOK_AND", TOK_AND); }
 "||"                    { return recordToken("TOK_OR", TOK_OR); }
 "<<"                    { return recordToken("TOK_SHL", TOK_SHL); }
+">>"                    { return recordToken("TOK_SHR", TOK_SHR); }
 "::"                    { return recordToken("TOK_SCOPE", TOK_SCOPE); }
 
     /* Single-Character Operators */
@@ -194,6 +201,7 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
 "<"                     { return recordToken("TOK_LT", TOK_LT); }
 ">"                     { return recordToken("TOK_GT", TOK_GT); }
 "!"                     { return recordToken("TOK_NOT", TOK_NOT); }
+"&"                     { return recordToken("TOK_AMP", TOK_AMP); }
 "="                     { return recordToken("TOK_ASSIGN", TOK_ASSIGN); }
 "."                     { return recordToken("TOK_DOT", TOK_DOT); }
 

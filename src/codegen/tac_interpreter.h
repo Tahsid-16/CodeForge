@@ -36,6 +36,10 @@ private:
     std::vector<std::string> outputs_;
     bool hasRuntimeError_ = false;
     int exitCode_ = 0;
+    std::istream* input_ = nullptr;   // where READ takes its values from (whitespace separated)
+    std::vector<std::string> inputsRead_;
+
+    bool readValue(const TACInstruction& instr, RuntimeValue& out);
     std::string runtimeError_;
 
     RuntimeValue resolveOperand(const std::string& operand, bool isString) const;
@@ -43,6 +47,10 @@ private:
 
 public:
     explicit TACInterpreter(size_t maxSteps = 10000);
+
+    // Sets the stream that scanf / cin / Scanner read from (std::cin when not set)
+    void setInput(std::istream* input);
+    const std::vector<std::string>& getInputsRead() const;
 
     // Executes a TACProgram; returns true if execution finished with no runtime error
     bool execute(const TACProgram& program);

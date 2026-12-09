@@ -43,6 +43,7 @@ enum class DataType {
     FLOAT,
     BOOL,
     STRING,
+    SCANNER,  // Java: Scanner sc = new Scanner(System.in);
     VOID,
     UNKNOWN, // Initial state before semantic analysis visits the node
     ERROR    // Poison type used to prevent cascading semantic errors
@@ -91,6 +92,16 @@ inline std::string directiveKindToString(DirectiveKind kind) {
         case DirectiveKind::IMPORT:          return "import";
     }
     return "include";
+}
+
+// Which surface syntax produced an InputNode
+enum class InputFlavor {
+    C_SCANF,  // scanf("%d", &x);
+    CPP_CIN   // cin >> x;  /  std::cin >> x >> y;
+};
+
+inline std::string inputFlavorToString(InputFlavor flavor) {
+    return flavor == InputFlavor::C_SCANF ? "scanf (C)" : "cin (C++)";
 }
 
 // How the program's entry point was written
@@ -166,6 +177,7 @@ inline std::string dataTypeToString(DataType type) {
         case DataType::FLOAT:   return "float";
         case DataType::BOOL:    return "bool";
         case DataType::STRING:  return "string";
+        case DataType::SCANNER: return "Scanner";
         case DataType::VOID:    return "void";
         case DataType::UNKNOWN: return "unknown";
         case DataType::ERROR:   return "error";

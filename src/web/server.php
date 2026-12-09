@@ -16,6 +16,8 @@ function sendJsonError(int $statusCode, string $message, array $extra = []): voi
         'tac'          => [],
         'output'       => [],
         'runtimeError' => null,
+        'exitCode'     => 0,
+        'inputsRead'   => [],
         'errors'       => [
             [
                 'phase'   => 'Server Error',
@@ -54,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['health'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonError(405, 'Method Not Allowed. Send a POST request with JSON { "code": "...", "language": "c|cpp|java|auto" }.');
+    sendJsonError(405, 'Method Not Allowed. Send a POST request with JSON { "code": "...", "language": "c|cpp|java|auto", "input": "..." }.');
 }
 
 if ($compilerPath === null) {
@@ -92,9 +94,15 @@ if (!isset($langMap[$langRaw])) {
     sendJsonError(400, 'Invalid language selection. Allowed values: auto, c, cpp, java.');
 }
 
+// Program input for scanf / cin / Scanner (optional)
+$stdinText = isset($payload['input']) && is_string($payload['input']) ? $payload['input'] : '';
+
 // Basic payload size limit (64 KB)
 if (strlen($code) > 65536) {
     sendJsonError(413, 'Source code exceeds the 64 KB size limit.');
+}
+if (strlen($stdinText) > 65536) {
+    sendJsonError(413, 'Program input exceeds the 64 KB size limit.');
 }
 
 $langFlag = $langMap[$langRaw]['flag'];
@@ -102,8 +110,14 @@ $fileExt  = $langMap[$langRaw]['ext'];
 
 $tempFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'codeforge_' . bin2hex(random_bytes(8)) . $fileExt;
 
+$inputFile = $tempFile . '.input.txt';
+
 if (file_put_contents($tempFile, $code) === false) {
     sendJsonError(500, 'Failed to write temporary source file for compilation.');
+}
+if (file_put_contents($inputFile, $stdinText) === false) {
+    @unlink($tempFile);
+    sendJsonError(500, 'Failed to write temporary program input file.');
 }
 
 try {
@@ -113,6 +127,7 @@ try {
         $tempFile,
         '--json',
         '--lang=' . $langFlag,
+        '--input=' . $inputFile,
     ];
 
     $descriptors = [
@@ -154,5 +169,8 @@ try {
 } finally {
     if (is_file($tempFile)) {
         @unlink($tempFile);
+    }
+    if (is_file($inputFile)) {
+        @unlink($inputFile);
     }
 }

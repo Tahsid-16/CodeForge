@@ -105,4 +105,41 @@ EOF2
 assert_fail_contains "Java has no #include" \
     "$TMP_DIR/include_in_java.java" --expect "Strict Java mode error: Java has no #include"
 
+# User input
+assert_fail_contains "scanf: missing &, wrong count, wrong type, bad conversion, undeclared" \
+    tests/invalid/semantic_input_errors.c --expect \
+    "scanf needs the address of 'a': write '&a'" \
+    "has 2 conversion(s) but 1 variable(s) were given" \
+    "scanf format expects 'float' for 'a', but it is declared 'int'" \
+    "Unsupported scanf conversion '%s'" \
+    "Cannot read into undeclared variable 'missing'"
+
+assert_fail_contains "Scanner needs the import; only supported methods" \
+    tests/invalid/semantic_input_headers.java --expect \
+    "Cannot find class 'Scanner': add 'import java.util.Scanner;'" \
+    "Scanner method 'nextLine()' is not supported" \
+    "'x' is a 'int', not a Scanner"
+
+cat << 'EOF2' > "$TMP_DIR/cin_in_c.c"
+#include <stdio.h>
+int main() {
+    int x;
+    cin >> x;
+    return 0;
+}
+EOF2
+assert_fail_contains "cin is rejected in strict C mode" \
+    "$TMP_DIR/cin_in_c.c" --expect "Strict C mode error: 'cin' is C++ syntax; use scanf()."
+
+cat << 'EOF2' > "$TMP_DIR/cin_no_using.cpp"
+#include <iostream>
+int main() {
+    int x;
+    cin >> x;
+    return 0;
+}
+EOF2
+assert_fail_contains "plain cin needs using namespace std" \
+    "$TMP_DIR/cin_no_using.cpp" --expect "'cin' was not declared in this scope"
+
 finish_tests "Semantic"

@@ -1,5 +1,7 @@
 #include "semantic/semantic_analyzer.h"
+#include <cctype>
 #include <string>
+#include <vector>
 
 namespace codeforge {
 
@@ -579,6 +581,198 @@ void SemanticAnalyzer::visit(AssignNode& node) {
     }
 }
 
+// ============================================================================
+// User Input (scanf / cin / Scanner)
+// ============================================================================
+
+namespace {
+
+// Reads the conversions of a scanf format: "%d %f" -> {"%d", "%f"} ("%%" is a literal '%')
+std::vector<std::string> scanfConversions(const std::string& format) {
+    std::vector<std::string> specs;
+    for (size_t i = 0; i < format.size(); ++i) {
+        if (format[i] != '%') {
+            continue;
+        }
+        if (i + 1 < format.size() && format[i + 1] == '%') {
+            ++i;
+            continue;
+        }
+        size_t j = i + 1;
+        while (j < format.size() && std::isalpha(static_cast<unsigned char>(format[j])) == 0) {
+            ++j; // skip width digits like %5d
+        }
+        size_t end = j;
+        if (j < format.size() && format[j] == 'l') {
+            ++end; // %lf
+        }
+        specs.push_back("%" + format.substr(j, end - j + 1));
+        i = end;
+    }
+    return specs;
+}
+
+} // namespace
+
+void SemanticAnalyzer::checkInputTarget(InputTarget& target, InputFlavor flavor,
+                                        DataType expected, bool hasExpected) {
+    Symbol* sym = symbolTable_.lookup(target.name);
+    if (!sym) {
+        errorReporter_.reportSemantic(target.line,
+            "Cannot read into undeclared variable '" + target.name + "'.", 1);
+        target.type = DataType::ERROR;
+        return;
+    }
+
+    target.resolvedScopeId = sym->scopeId;
+    target.type = sym->type;
+    sym->isInitialized = true;
+
+    if (flavor == InputFlavor::C_SCANF && !target.hasAddressOf) {
+        errorReporter_.reportSemantic(target.line,
+            "scanf needs the address of '" + target.name + "': write '&" + target.name + "'.", 1);
+    }
+
+    if (sym->type != DataType::INT && sym->type != DataType::FLOAT && sym->type != DataType::BOOL) {
+        errorReporter_.reportSemantic(target.line,
+            "Cannot read input into '" + target.name + "' of type '" + dataTypeToString(sym->type) + "'.", 1);
+        return;
+    }
+
+    if (hasExpected && sym->type != expected) {
+        errorReporter_.reportSemantic(target.line,
+            "scanf format expects '" + dataTypeToString(expected) + "' for '" + target.name +
+                "', but it is declared '" + dataTypeToString(sym->type) + "'.", 1);
+    }
+}
+
+void SemanticAnalyzer::visit(InputNode& node) {
+    if (node.flavor == InputFlavor::C_SCANF) {
+        if (targetLanguage_ == SourceLanguage::JAVA) {
+            errorReporter_.reportSemantic(node.line,
+                "Strict Java mode error: 'scanf' is C; use 'Scanner sc = new Scanner(System.in);'.", node.column);
+        } else {
+            requireHeader(hasHeader("stdio.h") || hasHeader("cstdio"), "scanf",
+                          "'scanf' is declared in <stdio.h>; add '#include <stdio.h>' before main.",
+                          node.line, node.column);
+        }
+
+        std::vector<std::string> specs = scanfConversions(node.format);
+        if (specs.size() != node.targets.size()) {
+            errorReporter_.reportSemantic(node.line,
+                "scanf format \"" + node.format + "\" has " + std::to_string(specs.size()) +
+                    " conversion(s) but " + std::to_string(node.targets.size()) + " variable(s) were given.",
+                node.column);
+        }
+
+        for (size_t i = 0; i < node.targets.size(); ++i) {
+            bool hasExpected = false;
+            DataType expected = DataType::UNKNOWN;
+            if (i < specs.size()) {
+                const std::string& spec = specs[i];
+                if (spec == "%d" || spec == "%i") {
+                    expected = DataType::INT;
+                    hasExpected = true;
+                } else if (spec == "%f" || spec == "%lf" || spec == "%g" || spec == "%e") {
+                    expected = DataType::FLOAT;
+                    hasExpected = true;
+                } else {
+                    errorReporter_.reportSemantic(node.line,
+                        "Unsupported scanf conversion '" + spec + "' (CodeForge supports %d and %f).",
+                        node.column);
+                }
+            }
+            checkInputTarget(node.targets[i], node.flavor, expected, hasExpected);
+        }
+        return;
+    }
+
+    // cin >> a >> b;
+    if (targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::JAVA) {
+        errorReporter_.reportSemantic(node.line,
+            "Strict " + sourceLanguageToString(targetLanguage_) + " mode error: 'cin' is C++ syntax; use " +
+                (targetLanguage_ == SourceLanguage::C ? "scanf()." : "a Scanner."),
+            node.column);
+    } else {
+        requireHeader(hasHeader("iostream"), "iostream",
+                      "'cin' is declared in <iostream>; add '#include <iostream>' before main.",
+                      node.line, node.column);
+        if (!node.stdQualified) {
+            requireHeader(usingNamespaceStd_, "using-std-cin",
+                          "'cin' was not declared in this scope; write 'std::cin' or add 'using namespace std;' before main.",
+                          node.line, node.column);
+        }
+    }
+    for (auto& target : node.targets) {
+        checkInputTarget(target, node.flavor, DataType::UNKNOWN, false);
+    }
+}
+
+void SemanticAnalyzer::visit(ScannerDeclNode& node) {
+    if (targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::CPP) {
+        errorReporter_.reportSemantic(node.line,
+            "Strict " + sourceLanguageToString(targetLanguage_) + " mode error: 'Scanner' is Java; use " +
+                (targetLanguage_ == SourceLanguage::C ? "scanf()." : "cin."),
+            node.column);
+    } else {
+        requireHeader(hasJavaImport("Scanner"), "scanner",
+                      "Cannot find class 'Scanner': add 'import java.util.Scanner;' at the top of the file.",
+                      node.line, node.column);
+    }
+    if (node.source != "System.in") {
+        errorReporter_.reportSemantic(node.line,
+            "A Scanner must read from 'System.in', not '" + node.source + "'.", node.column);
+    }
+
+    if (!symbolTable_.declare(node.name, DataType::SCANNER, node.line, true)) {
+        errorReporter_.reportSemantic(node.line,
+            "Redeclaration of variable '" + node.name + "' in the same scope.", node.column);
+    }
+    node.resolvedScopeId = symbolTable_.getCurrentScopeId();
+}
+
+void SemanticAnalyzer::visit(ScannerCallNode& node) {
+    Symbol* sym = symbolTable_.lookup(node.scannerName);
+    if (!sym) {
+        errorReporter_.reportSemantic(node.line,
+            "Undeclared variable '" + node.scannerName + "'.", node.column);
+        node.inferredType = DataType::ERROR;
+        return;
+    }
+    sym->isUsed = true;
+    node.resolvedScopeId = sym->scopeId;
+
+    if (sym->type != DataType::SCANNER) {
+        errorReporter_.reportSemantic(node.line,
+            "'" + node.scannerName + "' is a '" + dataTypeToString(sym->type) +
+                "', not a Scanner, so it has no method '" + node.method + "()'.",
+            node.column);
+        node.inferredType = DataType::ERROR;
+        return;
+    }
+
+    if (node.method == "nextInt") {
+        node.inferredType = DataType::INT;
+    } else if (node.method == "nextFloat") {
+        node.inferredType = DataType::FLOAT;
+    } else if (node.method == "nextBoolean") {
+        node.inferredType = DataType::BOOL;
+    } else if (node.method == "close") {
+        node.inferredType = DataType::VOID;
+    } else {
+        errorReporter_.reportSemantic(node.line,
+            "Scanner method '" + node.method + "()' is not supported (use nextInt, nextFloat, nextBoolean or close).",
+            node.column);
+        node.inferredType = DataType::ERROR;
+    }
+}
+
+void SemanticAnalyzer::visit(ExprStmtNode& node) {
+    if (node.expression) {
+        node.expression->accept(*this);
+    }
+}
+
 void SemanticAnalyzer::visit(PrintNode& node) {
     validatePrintFlavor(node.flavor, node.line, node.column);
     checkPrintHeaders(node);
@@ -588,10 +782,11 @@ void SemanticAnalyzer::visit(PrintNode& node) {
     }
 
     node.expression->accept(*this);
-    if (!node.expression->hasTypeError() && node.expression->inferredType == DataType::VOID) {
+    if (!node.expression->hasTypeError() &&
+        (node.expression->inferredType == DataType::VOID || node.expression->inferredType == DataType::SCANNER)) {
         errorReporter_.reportSemantic(
             node.line,
-            "Cannot print an expression of type 'void'.",
+            "Cannot print an expression of type '" + dataTypeToString(node.expression->inferredType) + "'.",
             node.column
         );
     }

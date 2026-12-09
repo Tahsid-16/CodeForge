@@ -207,4 +207,31 @@ assert_pass_contains "Variable named t0 is not overwritten by temporaries" \
     "$TMP_DIR/temp_names.c" --json --lang c \
     --expect '"success":true' '"output":["7","3"]'
 
+# 14. User input: scanf, cin and Scanner read from --input
+echo "3 4.5" > "$TMP_DIR/in_scanf.txt"
+assert_pass_contains "scanf reads an int and a float" \
+    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_scanf.txt" \
+    --expect '"success":true' '"output":["Enter an int and a float:","7.5"]' \
+             '"text":"a#1 = read int"' '"text":"b#1 = read float"' '"inputsRead":["3","4.5"]'
+
+printf '6\n7\n1\n' > "$TMP_DIR/in_cin.txt"
+assert_pass_contains "cin >> a >> b reads values across lines" \
+    tests/valid/input_cin.cpp --json --input "$TMP_DIR/in_cin.txt" \
+    --expect '"success":true' '"output":["42","true"]'
+
+echo "5 2.5 TRUE" > "$TMP_DIR/in_scanner.txt"
+assert_pass_contains "Java Scanner nextInt / nextFloat / nextBoolean" \
+    tests/valid/InputScanner.java --json --input "$TMP_DIR/in_scanner.txt" \
+    --expect '"success":true' '"output":["7.5","true"]' '"text":"t0 = read int"'
+
+echo "abc" > "$TMP_DIR/in_bad.txt"
+assert_fail_contains "Input that is not a number is a runtime error" \
+    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_bad.txt" \
+    --expect '"success":false' "Input 'abc' is not a valid int."
+
+: > "$TMP_DIR/in_empty.txt"
+assert_fail_contains "Running out of input is a runtime error" \
+    tests/valid/input_scanf.c --json --input "$TMP_DIR/in_empty.txt" \
+    --expect '"success":false' "asked for input (int) but there is no input left"
+
 finish_tests "Codegen"

@@ -48,6 +48,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 /* Semantic value union shared with src/lexer/lexer.l via parser.tab.hpp */
 %union {
     codeforge::IncludeNode* directive;
+    codeforge::InputNode* input;
     int ival;
     double dval;
     bool bval;
@@ -62,7 +63,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 }
 
 /* Free discarded heap-allocated semantic values during panic-mode error recovery */
-%destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn> <directive>
+%destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn> <directive> <input>
 
 /* Terminal Token Declarations (1-to-1 match with src/lexer/lexer.l) */
 %token TOK_INT TOK_FLOAT TOK_BOOL TOK_BOOLEAN
@@ -78,6 +79,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %token <ival> TOK_MAIN TOK_RETURN
 %token <sval> TOK_INCLUDE
 %token TOK_USING TOK_NAMESPACE TOK_IMPORT
+%token TOK_SCANF TOK_CIN TOK_SHR TOK_AMP TOK_SCANNER TOK_NEW
 %token <ival> TOK_INT_LIT
 %token <dval> TOK_FLOAT_LIT
 %token <sval> TOK_STRING_LIT
@@ -104,7 +106,9 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %type <stmt>  stmt var_decl var_decl_core assign_stmt assign_core return_stmt
 %type <stmt>  if_stmt while_stmt for_stmt for_init for_update print_stmt
 %type <block> block block_stmt_list
-%type <expr>  expr for_cond
+%type <expr>  expr for_cond scanner_call
+%type <stmt>  input_stmt scanner_decl
+%type <input> scanf_args cin_targets
 
 %start program
 
@@ -157,6 +161,10 @@ qualified_name
     | qualified_name TOK_DOT TOK_ID {
         *$1 += "." + *$3;
         delete $3;
+        $$ = $1;
+    }
+    | qualified_name TOK_DOT TOK_SCANNER {
+        *$1 += ".Scanner";
         $$ = $1;
     }
     | qualified_name TOK_DOT TOK_MUL {
@@ -240,6 +248,9 @@ stmt
     | while_stmt  { $$ = $1; }
     | for_stmt    { $$ = $1; }
     | return_stmt { $$ = $1; }
+    | input_stmt  { $$ = $1; }
+    | scanner_decl { $$ = $1; }
+    | scanner_call TOK_SEMI { $$ = new codeforge::ExprStmtNode($1, @1.first_line); }
     | block       { $$ = $1; }
     | TOK_SEMI    { $$ = nullptr; }
     | error TOK_SEMI {
@@ -326,6 +337,78 @@ for_update
     | /* empty */   { $$ = nullptr; }
     ;
 
+/* ---------------- User input ---------------- */
+input_stmt
+    : TOK_SCANF TOK_LPAREN TOK_STRING_LIT scanf_args TOK_RPAREN TOK_SEMI {
+        $4->format = *$3;
+        delete $3;
+        $4->line = @1.first_line;
+        $$ = $4;
+    }
+    | TOK_CIN cin_targets TOK_SEMI {
+        $2->line = @1.first_line;
+        $$ = $2;
+    }
+    | TOK_STD TOK_SCOPE TOK_CIN cin_targets TOK_SEMI {
+        $4->line = @1.first_line;
+        $4->stdQualified = true;
+        $$ = $4;
+    }
+    ;
+
+/* , &a , &b   (a missing '&' is parsed so the semantic phase can explain it) */
+scanf_args
+    : scanf_args TOK_COMMA TOK_AMP TOK_ID {
+        $1->targets.emplace_back(*$4, true, @4.first_line);
+        delete $4;
+        $$ = $1;
+    }
+    | scanf_args TOK_COMMA TOK_ID {
+        $1->targets.emplace_back(*$3, false, @3.first_line);
+        delete $3;
+        $$ = $1;
+    }
+    | /* empty */ {
+        $$ = new codeforge::InputNode(codeforge::InputFlavor::C_SCANF, "", line_num);
+    }
+    ;
+
+/* >> a >> b */
+cin_targets
+    : cin_targets TOK_SHR TOK_ID {
+        $1->targets.emplace_back(*$3, false, @3.first_line);
+        delete $3;
+        $$ = $1;
+    }
+    | TOK_SHR TOK_ID {
+        $$ = new codeforge::InputNode(codeforge::InputFlavor::CPP_CIN, "", @1.first_line);
+        $$->targets.emplace_back(*$2, false, @2.first_line);
+        delete $2;
+    }
+    ;
+
+/* Java: Scanner sc = new Scanner(System.in); */
+scanner_decl
+    : TOK_SCANNER TOK_ID TOK_ASSIGN TOK_NEW TOK_SCANNER TOK_LPAREN TOK_SYSTEM TOK_DOT TOK_ID TOK_RPAREN TOK_SEMI {
+        std::string name = *$2;
+        std::string source = "System." + *$9;
+        delete $2;
+        delete $9;
+        $$ = new codeforge::ScannerDeclNode(std::move(name), std::move(source), @1.first_line);
+    }
+    ;
+
+/* Java: sc.nextInt()  sc.nextFloat()  sc.nextBoolean()  sc.close() */
+scanner_call
+    : TOK_ID TOK_DOT TOK_ID TOK_LPAREN TOK_RPAREN {
+        std::string scanner = *$1;
+        std::string method = *$3;
+        delete $1;
+        delete $3;
+        $$ = new codeforge::ScannerCallNode(std::move(scanner), std::move(method), @1.first_line);
+    }
+    ;
+
 return_stmt
     : TOK_RETURN expr TOK_SEMI {
         $$ = new codeforge::ReturnNode($2, $1);
@@ -387,6 +470,7 @@ expr
         delete $1;
         $$ = new codeforge::IdentifierNode(std::move(name), line_num);
     }
+    | scanner_call { $$ = $1; }
     ;
 
 %%
@@ -414,6 +498,8 @@ static std::string friendlySyntaxMessage(std::string msg) {
         {"TOK_STRING_TYPE", "'String'"},
         {"TOK_INCLUDE", "#include"}, {"TOK_USING", "'using'"}, {"TOK_NAMESPACE", "'namespace'"},
         {"TOK_IMPORT", "'import'"},
+        {"TOK_SCANF", "'scanf'"}, {"TOK_CIN", "'cin'"}, {"TOK_SHR", "'>>'"}, {"TOK_AMP", "'&'"},
+        {"TOK_SCANNER", "'Scanner'"}, {"TOK_NEW", "'new'"},
     };
     /* Longer names come first in the table where one is a prefix of another (TOK_INT_LIT before TOK_INT) */
     for (const auto& entry : names) {

@@ -117,4 +117,21 @@ assert_fail_contains "Unsupported and malformed preprocessor lines" \
     --expect "[Lexical Error] Line 1: Unsupported preprocessor directive '#define'" \
              "[Lexical Error] Line 2: Malformed #include"
 
+# Input tokens
+cat << 'EOF2' > "$TMP_DIR/input_tokens.cpp"
+#include <iostream>
+#include <cstdio>
+using namespace std;
+int main() {
+    int a;
+    scanf("%d", &a);
+    cin >> a;
+    return 0;
+}
+EOF2
+echo "1 2" > "$TMP_DIR/input_tokens.txt"
+assert_pass_contains "scanf, &, cin and >> tokens" \
+    "$TMP_DIR/input_tokens.cpp" --tokens --input "$TMP_DIR/input_tokens.txt" \
+    --expect "TOK_SCANF" "TOK_AMP             &" "TOK_CIN" "TOK_SHR             >>"
+
 finish_tests "Lexer"

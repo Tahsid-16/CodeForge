@@ -1,6 +1,8 @@
 #include "codegen/tac_interpreter.h"
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <iomanip>
 #include <sstream>
 
@@ -122,6 +124,83 @@ namespace codeforge
         hasRuntimeError_ = false;
         runtimeError_.clear();
         exitCode_ = 0;
+        inputsRead_.clear();
+    }
+
+    void TACInterpreter::setInput(std::istream *input)
+    {
+        input_ = input;
+    }
+
+    const std::vector<std::string> &TACInterpreter::getInputsRead() const
+    {
+        return inputsRead_;
+    }
+
+    // Reads the next whitespace-separated word and converts it to the READ's type
+    bool TACInterpreter::readValue(const TACInstruction &instr, RuntimeValue &out)
+    {
+        std::istream &in = input_ ? *input_ : std::cin;
+        std::string word;
+        if (!(in >> word))
+        {
+            setRuntimeError(instr.line,
+                            "The program asked for input (" + dataTypeToString(instr.resultType) +
+                                ") but there is no input left. Type values in the input box (or use --input).");
+            return false;
+        }
+        inputsRead_.push_back(word);
+
+        const std::string expected = dataTypeToString(instr.resultType);
+        try
+        {
+            size_t used = 0;
+            if (instr.resultType == DataType::INT)
+            {
+                long long v = std::stoll(word, &used);
+                if (used != word.size() || v < -2147483648LL || v > 2147483647LL)
+                {
+                    throw std::invalid_argument("not an int");
+                }
+                out = RuntimeValue::makeInt(static_cast<int>(v));
+                return true;
+            }
+            if (instr.resultType == DataType::FLOAT)
+            {
+                double v = std::stod(word, &used);
+                if (used != word.size())
+                {
+                    throw std::invalid_argument("not a float");
+                }
+                out = RuntimeValue::makeFloat(v);
+                return true;
+            }
+            if (instr.resultType == DataType::BOOL)
+            {
+                std::string lower;
+                for (char c : word)
+                {
+                    lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+                }
+                if (lower == "true" || lower == "1")
+                {
+                    out = RuntimeValue::makeBool(true);
+                    return true;
+                }
+                if (lower == "false" || lower == "0")
+                {
+                    out = RuntimeValue::makeBool(false);
+                    return true;
+                }
+            }
+        }
+        catch (const std::exception &)
+        {
+            // fall through to the error below
+        }
+
+        setRuntimeError(instr.line, "Input '" + word + "' is not a valid " + expected + ".");
+        return false;
     }
 
     void TACInterpreter::setRuntimeError(int line, const std::string &message)
@@ -443,6 +522,18 @@ namespace codeforge
                     res = (a >= b);
 
                 env_[instr.result] = RuntimeValue::makeBool(res);
+                ++pc;
+                break;
+            }
+
+            case TACOp::READ:
+            {
+                RuntimeValue val;
+                if (!readValue(instr, val))
+                {
+                    return false;
+                }
+                env_[instr.result] = std::move(val);
                 ++pc;
                 break;
             }

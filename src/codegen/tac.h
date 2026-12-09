@@ -40,6 +40,7 @@ enum class TACOp {
     IF_FALSE,
     IF_TRUE,
     PRINT,
+    READ,     // read one value of resultType from the program's input into result
     RETURN    // return from main: ends the program with an exit code
 };
 

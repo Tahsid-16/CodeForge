@@ -358,6 +358,36 @@ void TACGenerator::visit(ReturnNode& node) {
     }
 }
 
+void TACGenerator::visit(InputNode& node) {
+    // scanf / cin: one READ per variable, in order
+    for (const auto& target : node.targets) {
+        program_.emit(TACInstruction(
+            TACOp::READ, scopedVarName(target.name, target.resolvedScopeId), "", "",
+            node.line, false, false, target.type
+        ));
+    }
+}
+
+void TACGenerator::visit(ScannerDeclNode&) {
+    // Creating the Scanner only connects the program to its input; no instruction needed
+}
+
+void TACGenerator::visit(ScannerCallNode& node) {
+    if (node.method == "close") {
+        lastExpr_ = Operand{};
+        return;
+    }
+    std::string temp = newTemp();
+    program_.emit(TACInstruction(TACOp::READ, temp, "", "", node.line, false, false, node.inferredType));
+    lastExpr_ = Operand{std::move(temp), false, node.inferredType};
+}
+
+void TACGenerator::visit(ExprStmtNode& node) {
+    if (node.expression) {
+        node.expression->accept(*this);
+    }
+}
+
 void TACGenerator::visit(IncludeNode&) {
     // Header files only make names available to the semantic checks; they emit no code
 }
