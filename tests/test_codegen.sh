@@ -195,6 +195,23 @@ assert_fail_contains "Runtime infinite loop step cap guard" \
     "$TMP_DIR/rt_inf.c" --json --lang c \
     --expect '"success":false' "exceeding step limit"
 
+# 9. Out-of-range integer literal is a lexical error, not a crash
+cat << 'EOF2' > "$TMP_DIR/big_literal.c"
+int x = 99999999999;
+EOF2
+assert_fail_contains "Out-of-range integer literal reported"     "$TMP_DIR/big_literal.c" --lang c     --expect "Integer literal '99999999999' is out of range"
+
+# 10. Float literals keep full precision; int arithmetic wraps like a 32-bit int
+cat << 'EOF2' > "$TMP_DIR/precision.c"
+float f = 3.14159265;
+printf(f);
+int big = 2147483647;
+printf(big + 1);
+int m = -2147483647 - 1;
+printf(m / -1);
+EOF2
+assert_pass_contains "Float precision & 32-bit int wrap-around"     "$TMP_DIR/precision.c" --json --lang c     --expect '"success":true' '"output":["3.14159265","-2147483648","-2147483648"]'
+
 echo "----------------------------------------"
 echo "Codegen Test Summary: $PASS passed, $FAIL failed"
 

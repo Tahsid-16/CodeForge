@@ -2,6 +2,7 @@
 %{
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "common/types.h"
@@ -172,8 +173,45 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
                                 );
                             }
                         }
-{FLOAT_LIT}             { yylval.dval = std::stod(yytext); return recordToken("TOK_FLOAT_LIT", TOK_FLOAT_LIT); }
-{INT_LIT}               { yylval.ival = std::stoi(yytext); return recordToken("TOK_INT_LIT", TOK_INT_LIT); }
+{FLOAT_LIT}             {
+                            /* std::stod throws on huge values: report a lexical error instead of crashing */
+                            double value = 0.0;
+                            try {
+                                value = std::stod(yytext);
+                            } catch (const std::exception&) {
+                                if (g_error_reporter) {
+                                    g_error_reporter->reportLexical(
+                                        line_num,
+                                        std::string("Floating-point literal '") + yytext + "' is out of range",
+                                        token_col
+                                    );
+                                }
+                            }
+                            yylval.dval = value;
+                            return recordToken("TOK_FLOAT_LIT", TOK_FLOAT_LIT);
+                        }
+{INT_LIT}               {
+                            /* int is 32-bit: reject literals above 2147483647 instead of crashing in std::stoi */
+                            long long value = 0;
+                            bool inRange = yyleng <= 10;
+                            if (inRange) {
+                                value = std::stoll(yytext);
+                                inRange = value <= 2147483647LL;
+                            }
+                            if (!inRange) {
+                                if (g_error_reporter) {
+                                    g_error_reporter->reportLexical(
+                                        line_num,
+                                        std::string("Integer literal '") + yytext +
+                                            "' is out of range for type 'int' (max 2147483647)",
+                                        token_col
+                                    );
+                                }
+                                value = 0;
+                            }
+                            yylval.ival = static_cast<int>(value);
+                            return recordToken("TOK_INT_LIT", TOK_INT_LIT);
+                        }
 {ID}                    { yylval.sval = new std::string(yytext); return recordToken("TOK_ID", TOK_ID); }
 
     /* Unrecognized Characters -> Centralized ErrorReporter */

@@ -79,9 +79,7 @@ void TACGenerator::visit(IntLiteralNode& node) {
 }
 
 void TACGenerator::visit(FloatLiteralNode& node) {
-    std::ostringstream ss;
-    ss << node.value;
-    std::string text = ss.str();
+    std::string text = formatDouble(node.value);
     // Preserve decimal point so integer-valued floats (e.g. 5.0) stay float in TAC
     if (text.find('.') == std::string::npos &&
         text.find('e') == std::string::npos &&

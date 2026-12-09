@@ -1,10 +1,21 @@
 #include "codegen/tac_interpreter.h"
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <sstream>
 
 namespace codeforge
 {
+
+    namespace
+    {
+        // 32-bit two's-complement wrap-around (like a real int), computed without
+        // signed-overflow undefined behaviour in the host C++ program
+        int wrapInt(long long v)
+        {
+            return static_cast<int>(static_cast<std::int32_t>(static_cast<std::uint32_t>(v)));
+        }
+    } // namespace
 
     // ============================================================================
     // RuntimeValue
@@ -285,7 +296,9 @@ namespace codeforge
                         setRuntimeError(instr.line, "Modulo by zero.");
                         return false;
                     }
-                    env_[instr.result] = RuntimeValue::makeInt(lhs.intVal % rhs.intVal);
+                    // long long avoids the INT_MIN % -1 hardware trap
+                    env_[instr.result] = RuntimeValue::makeInt(
+                        wrapInt(static_cast<long long>(lhs.intVal) % rhs.intVal));
                     ++pc;
                     break;
                 }
@@ -311,7 +324,9 @@ namespace codeforge
                             setRuntimeError(instr.line, "Division by zero.");
                             return false;
                         }
-                        env_[instr.result] = RuntimeValue::makeInt(lhs.intVal / rhs.intVal);
+                        // long long avoids the INT_MIN / -1 hardware trap
+                        env_[instr.result] = RuntimeValue::makeInt(
+                            wrapInt(static_cast<long long>(lhs.intVal) / rhs.intVal));
                     }
                     ++pc;
                     break;
@@ -332,16 +347,16 @@ namespace codeforge
                 }
                 else
                 {
-                    int a = lhs.intVal;
-                    int b = rhs.intVal;
-                    int res = 0;
+                    long long a = lhs.intVal;
+                    long long b = rhs.intVal;
+                    long long res = 0;
                     if (instr.op == TACOp::ADD)
                         res = a + b;
                     else if (instr.op == TACOp::SUB)
                         res = a - b;
                     else if (instr.op == TACOp::MUL)
                         res = a * b;
-                    env_[instr.result] = RuntimeValue::makeInt(res);
+                    env_[instr.result] = RuntimeValue::makeInt(wrapInt(res));
                 }
                 ++pc;
                 break;
@@ -356,7 +371,7 @@ namespace codeforge
                 }
                 else
                 {
-                    env_[instr.result] = RuntimeValue::makeInt(-val.intVal);
+                    env_[instr.result] = RuntimeValue::makeInt(wrapInt(-static_cast<long long>(val.intVal)));
                 }
                 ++pc;
                 break;

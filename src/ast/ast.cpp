@@ -72,9 +72,7 @@ void ASTPrinter::visit(IntLiteralNode& node) {
 }
 
 void ASTPrinter::visit(FloatLiteralNode& node) {
-    std::ostringstream val;
-    val << node.value;
-    writeHeader("FloatLiteral(" + val.str() + ") : " +
+    writeHeader("FloatLiteral(" + formatDouble(node.value) + ") : " +
                 dataTypeToString(node.inferredType) + " [line " +
                 std::to_string(node.line) + "]");
 }
@@ -217,7 +215,7 @@ void ASTJsonSerializer::visit(FloatLiteralNode& node) {
     out_ << "{"
          << "\"nodeType\":\"FloatLiteral\","
          << "\"line\":" << node.line << ","
-         << "\"value\":" << node.value << ","
+         << "\"value\":" << formatDouble(node.value) << ","
          << "\"inferredType\":\"" << escapeJson(dataTypeToString(node.inferredType)) << "\""
          << "}";
 }

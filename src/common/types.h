@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <iomanip>
+#include <cstdlib>
 
 namespace codeforge {
 
@@ -188,6 +190,21 @@ inline std::string errorPhaseToString(ErrorPhase phase) {
         case ErrorPhase::SEMANTIC: return "Semantic Error";
     }
     return "Error";
+}
+
+// Formats a double with the fewest digits that still read back as the same value,
+// so literals like 3.14159265 are not cut to 6 digits (the iostream default)
+inline std::string formatDouble(double value) {
+    std::string text;
+    for (int precision = 6; precision <= 17; ++precision) {
+        std::ostringstream ss;
+        ss << std::setprecision(precision) << value;
+        text = ss.str();
+        if (std::strtod(text.c_str(), nullptr) == value) {
+            break;
+        }
+    }
+    return text;
 }
 
 // Safely escapes strings for --json output so quotes/newlines don't break JSON.parse()
