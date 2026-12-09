@@ -9,6 +9,7 @@
 }
 
 %{
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -285,8 +286,44 @@ expr
 
 %%
 
+/* Bison reports token names (TOK_SEMI, $end); show students the source text instead (';', end of file) */
+static std::string friendlySyntaxMessage(std::string msg) {
+    static const std::pair<const char*, const char*> names[] = {
+        {"$end", "end of file"},
+        {"TOK_INT_LIT", "integer literal"}, {"TOK_FLOAT_LIT", "float literal"},
+        {"TOK_STRING_LIT", "string literal"}, {"TOK_ID", "identifier"},
+        {"TOK_INT", "'int'"}, {"TOK_FLOAT", "'float'"}, {"TOK_BOOLEAN", "'boolean'"}, {"TOK_BOOL", "'bool'"},
+        {"TOK_IF", "'if'"}, {"TOK_ELSE", "'else'"}, {"TOK_WHILE", "'while'"}, {"TOK_FOR", "'for'"},
+        {"TOK_TRUE", "'true'"}, {"TOK_FALSE", "'false'"},
+        {"TOK_PRINTF", "'printf'"}, {"TOK_PRINTLN", "'println'"}, {"TOK_PRINT", "'print'"},
+        {"TOK_COUT", "'cout'"}, {"TOK_STD", "'std'"}, {"TOK_SYSTEM", "'System'"}, {"TOK_OUT", "'out'"},
+        {"TOK_EQ", "'=='"}, {"TOK_NEQ", "'!='"}, {"TOK_LE", "'<='"}, {"TOK_GE", "'>='"},
+        {"TOK_AND", "'&&'"}, {"TOK_OR", "'||'"}, {"TOK_SHL", "'<<'"}, {"TOK_SCOPE", "'::'"},
+        {"TOK_PLUS", "'+'"}, {"TOK_MINUS", "'-'"}, {"TOK_MUL", "'*'"}, {"TOK_DIV", "'/'"}, {"TOK_MOD", "'%'"},
+        {"TOK_LT", "'<'"}, {"TOK_GT", "'>'"}, {"TOK_NOT", "'!'"}, {"TOK_ASSIGN", "'='"}, {"TOK_DOT", "'.'"},
+        {"TOK_LPAREN", "'('"}, {"TOK_RPAREN", "')'"}, {"TOK_LBRACE", "'{'"}, {"TOK_RBRACE", "'}'"},
+        {"TOK_SEMI", "';'"}, {"TOK_COMMA", "','"},
+    };
+    /* Longer names come first in the table where one is a prefix of another (TOK_INT_LIT before TOK_INT) */
+    for (const auto& entry : names) {
+        const std::string from = entry.first;
+        size_t pos = 0;
+        while ((pos = msg.find(from, pos)) != std::string::npos) {
+            size_t end = pos + from.size();
+            bool wholeWord = end >= msg.size() || !(std::isalnum(static_cast<unsigned char>(msg[end])) || msg[end] == '_');
+            if (wholeWord) {
+                msg.replace(pos, from.size(), entry.second);
+                pos += std::string(entry.second).size();
+            } else {
+                pos = end;
+            }
+        }
+    }
+    return msg;
+}
+
 void yyerror(const char* s) {
-    std::string msg = s ? s : "Syntax error";
+    std::string msg = friendlySyntaxMessage(s ? s : "Syntax error");
     if (yytext && yytext[0] != '\0' && yytext[0] != '\n' && yytext[0] != '\r') {
         msg += " (near '" + std::string(yytext) + "')";
     }

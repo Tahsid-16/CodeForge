@@ -41,7 +41,7 @@ int b = 2;
 EOF2
 assert_fail_contains "Missing semicolon is a syntax error" \
     "$TMP_DIR/missing_semi.c" \
-    --expect "[Syntax Error] Line 2" "unexpected TOK_INT"
+    --expect "[Syntax Error] Line 2" "unexpected 'int', expecting ';'"
 
 cat << 'EOF2' > "$TMP_DIR/recovery.c"
 int a = ;
@@ -60,6 +60,6 @@ if (a > 0) {
 EOF2
 assert_fail_contains "Unclosed block is reported" \
     "$TMP_DIR/unclosed_block.c" \
-    --expect "[Syntax Error] Line 4"
+    --expect "[Syntax Error] Line 4" "unexpected end of file"
 
 finish_tests "Parser"
