@@ -68,4 +68,41 @@ EOF2
 assert_fail_contains "int main needs a return value" \
     "$TMP_DIR/return_type.c" --expect "'int main' must return an int value"
 
+# Header files
+assert_pass_contains "C++ headers: iostream, cstdio, using namespace std" \
+    tests/valid/headers_all_languages.cpp --json \
+    --expect '"success":true' '"kind":"using namespace"' '"output":["cout via using namespace std","std::cout","printf via cstdio"]'
+
+assert_pass_contains "Java imports" \
+    tests/valid/headers_java_import.java --json \
+    --expect '"success":true' '"kind":"import"' '"name":"java.util.Scanner"'
+
+assert_fail_contains "C: printf needs stdio.h, bool needs stdbool.h" \
+    tests/invalid/semantic_missing_headers.c --expect \
+    "'printf' is declared in <stdio.h>; add '#include <stdio.h>'" \
+    "'bool' needs '#include <stdbool.h>' in C"
+
+assert_fail_contains "C++: cout needs iostream and using namespace std" \
+    tests/invalid/semantic_missing_headers.cpp --expect \
+    "'cout' is declared in <iostream>" \
+    "'cout' was not declared in this scope; write 'std::cout' or add 'using namespace std;'"
+
+assert_fail_contains "Wrong, unknown and user headers in C" \
+    tests/invalid/semantic_bad_headers.c --expect \
+    "Strict C mode error: <iostream> is a C++ header" \
+    "Cannot open \"mylib.h\"" \
+    "Header <unknown.h> not found" \
+    "Strict C mode error: 'using namespace std;' is C++ only"
+
+cat << 'EOF2' > "$TMP_DIR/include_in_java.java"
+#include <stdio.h>
+public class Wrong {
+    public static void main(String[] args) {
+        System.out.println(1);
+    }
+}
+EOF2
+assert_fail_contains "Java has no #include" \
+    "$TMP_DIR/include_in_java.java" --expect "Strict Java mode error: Java has no #include"
+
 finish_tests "Semantic"

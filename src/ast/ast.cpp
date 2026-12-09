@@ -183,6 +183,22 @@ void ASTPrinter::visit(ReturnNode& node) {
     }
 }
 
+void ASTPrinter::visit(IncludeNode& node) {
+    std::string text;
+    switch (node.kind) {
+        case DirectiveKind::INCLUDE:
+            text = node.systemHeader ? "#include <" + node.name + ">" : "#include \"" + node.name + "\"";
+            break;
+        case DirectiveKind::USING_NAMESPACE:
+            text = "using namespace " + node.name;
+            break;
+        case DirectiveKind::IMPORT:
+            text = "import " + node.name;
+            break;
+    }
+    writeHeader("Directive(" + text + ") [line " + std::to_string(node.line) + "]");
+}
+
 void ASTPrinter::visit(MainFunctionNode& node) {
     std::string header = node.style == MainStyle::JAVA_CLASS
                              ? "MainFunction(class " + node.className + ", static void main)"
@@ -193,6 +209,9 @@ void ASTPrinter::visit(MainFunctionNode& node) {
 
 void ASTPrinter::visit(ProgramNode& node) {
     writeHeader("Program [line " + std::to_string(node.line) + "]");
+    for (const auto& directive : node.includes) {
+        visitChild(directive.get(), "header", false);
+    }
     visitChild(node.mainFunction.get(), "main", true);
 }
 
@@ -382,6 +401,15 @@ void ASTJsonSerializer::visit(ReturnNode& node) {
     out_ << "}";
 }
 
+void ASTJsonSerializer::visit(IncludeNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"Directive\","
+         << "\"line\":" << node.line << ","
+         << "\"kind\":\"" << escapeJson(directiveKindToString(node.kind)) << "\","
+         << "\"name\":\"" << escapeJson(node.name) << "\""
+         << "}";
+}
+
 void ASTJsonSerializer::visit(MainFunctionNode& node) {
     out_ << "{"
          << "\"nodeType\":\"MainFunction\","
@@ -399,6 +427,14 @@ void ASTJsonSerializer::visit(ProgramNode& node) {
     out_ << "{"
          << "\"nodeType\":\"Program\","
          << "\"line\":" << node.line << ","
+         << "\"includes\":[";
+    for (size_t i = 0; i < node.includes.size(); ++i) {
+        if (i > 0) {
+            out_ << ",";
+        }
+        visitOrNull(node.includes[i].get());
+    }
+    out_ << "],"
          << "\"mainFunction\":";
     visitOrNull(node.mainFunction.get());
     out_ << "}";

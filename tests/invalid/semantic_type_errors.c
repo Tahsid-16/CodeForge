@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdbool.h>
 int main() {
     int whole = 3.14;
     bool flag = 10;

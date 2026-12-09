@@ -358,6 +358,10 @@ void TACGenerator::visit(ReturnNode& node) {
     }
 }
 
+void TACGenerator::visit(IncludeNode&) {
+    // Header files only make names available to the semantic checks; they emit no code
+}
+
 void TACGenerator::visit(MainFunctionNode& node) {
     // Entry label marks where execution starts
     program_.emit(TACInstruction(TACOp::LABEL, "main", "", "", node.line));

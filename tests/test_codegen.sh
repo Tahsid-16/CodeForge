@@ -20,6 +20,8 @@ assert_pass_contains "Demo Java: JSON contract & execution" \
 
 # 2. String Literals (C++ + Equality)
 cat << 'EOF2' > "$TMP_DIR/strings.cpp"
+#include <iostream>
+using namespace std;
 int main() {
     cout << "Hello CodeForge";
     bool same = "abc" == "abc";
@@ -35,6 +37,7 @@ assert_pass_contains "String literals & equality in C++" \
 
 # 3. Invalid String Operations Rejected at Compile Time
 cat << 'EOF2' > "$TMP_DIR/bad_strings.c"
+#include <stdio.h>
 int main() {
     int x = "oops";
     if ("bad") { printf("no"); }
@@ -48,6 +51,7 @@ assert_fail_contains "Invalid string operations rejected" \
 
 # 4. Lexical Shadowing Preservation (Outer var untouched by inner block)
 cat << 'EOF2' > "$TMP_DIR/shadow.c"
+#include <stdio.h>
 int main() {
     int x = 10;
     {
@@ -84,6 +88,7 @@ assert_pass_contains "For-loop, float math, and unary negation in Java" \
 
 # 6. Dynamic Runtime Division by Zero
 cat << 'EOF2' > "$TMP_DIR/rt_div0.c"
+#include <stdio.h>
 int main() {
     int a = 10;
     int b = 0;
@@ -93,10 +98,11 @@ int main() {
 EOF2
 assert_fail_contains "Runtime dynamic division by zero guard" \
     "$TMP_DIR/rt_div0.c" --json --lang c \
-    --expect '"success":false' '"runtimeError":"Runtime Error at line 4: Division by zero."'
+    --expect '"success":false' '"runtimeError":"Runtime Error at line 5: Division by zero."'
 
 # 7. Dynamic Runtime Modulo by Zero
 cat << 'EOF2' > "$TMP_DIR/rt_mod0.c"
+#include <stdio.h>
 int main() {
     int a = 10;
     int b = 0;
@@ -106,7 +112,7 @@ int main() {
 EOF2
 assert_fail_contains "Runtime dynamic modulo by zero guard" \
     "$TMP_DIR/rt_mod0.c" --json --lang c \
-    --expect '"success":false' '"runtimeError":"Runtime Error at line 4: Modulo by zero."'
+    --expect '"success":false' '"runtimeError":"Runtime Error at line 5: Modulo by zero."'
 
 # 8. Infinite Loop Step Cap Guard
 cat << 'EOF2' > "$TMP_DIR/rt_inf.c"
@@ -135,6 +141,7 @@ assert_fail_contains "Out-of-range integer literal reported" \
 
 # 10. Float literals keep full precision; int arithmetic wraps like a 32-bit int
 cat << 'EOF2' > "$TMP_DIR/precision.c"
+#include <stdio.h>
 int main() {
     float f = 3.14159265;
     printf(f);
@@ -151,6 +158,8 @@ assert_pass_contains "Float precision & 32-bit int wrap-around" \
 
 # 11. && and || short-circuit (right side is skipped when the result is already known)
 cat << 'EOF2' > "$TMP_DIR/short_circuit.c"
+#include <stdio.h>
+#include <stdbool.h>
 int main() {
     int d = 0;
     if (d != 0 && 10 / d > 1) { printf("bad"); }
@@ -168,6 +177,7 @@ assert_pass_contains "Short-circuit && and || skip the right operand" \
 
 # 12. return ends main early and sets the exit code
 cat << 'EOF2' > "$TMP_DIR/early_return.c"
+#include <stdio.h>
 int main() {
     int x = 5;
     if (x > 2) {
@@ -184,6 +194,7 @@ assert_pass_contains "return stops the program and sets the exit code" \
 
 # 13. User variables can never collide with compiler temporaries (t0, t1, ...)
 cat << 'EOF2' > "$TMP_DIR/temp_names.c"
+#include <stdio.h>
 int main() {
     int t0 = 7;
     int y = 1 + 2;

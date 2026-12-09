@@ -25,6 +25,7 @@ class IfNode;
 class WhileNode;
 class ForNode;
 class ReturnNode;
+class IncludeNode;
 class MainFunctionNode;
 class ProgramNode;
 
@@ -57,6 +58,7 @@ public:
     virtual void visit(WhileNode& node) = 0;
     virtual void visit(ForNode& node) = 0;
     virtual void visit(ReturnNode& node) = 0;
+    virtual void visit(IncludeNode& node) = 0;
     virtual void visit(MainFunctionNode& node) = 0;
     virtual void visit(ProgramNode& node) = 0;
 };
@@ -219,6 +221,7 @@ class PrintNode : public StmtNode {
 public:
     std::unique_ptr<ExprNode> expression;
     PrintFlavor flavor;
+    bool stdQualified = false; // true for 'std::cout', false for plain 'cout' (needs 'using namespace std;')
 
     // Constructor 1: Standard (defaults to GENERIC_PRINT)
     PrintNode(ExprNode* expr, int ln = 0)
@@ -296,6 +299,21 @@ public:
 };
 
 // ============================================================================
+// Header Files: #include <...>, using namespace std;, import java.util.*;
+// ============================================================================
+class IncludeNode : public ASTNode {
+public:
+    DirectiveKind kind;
+    std::string name;     // "stdio.h", "std", "java.util.Scanner"
+    bool systemHeader;    // #include <...> (true) vs #include "..." (false)
+
+    IncludeNode(DirectiveKind directiveKind, std::string target, int ln = 0, bool isSystem = true)
+        : ASTNode(ln), kind(directiveKind), name(std::move(target)), systemHeader(isSystem) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// ============================================================================
 // Entry Point: 'main' is a reserved keyword in CodeForge
 // ============================================================================
 class MainFunctionNode : public ASTNode {
@@ -321,10 +339,17 @@ public:
 // ============================================================================
 class ProgramNode : public ASTNode {
 public:
+    std::vector<std::unique_ptr<IncludeNode>> includes; // directives before main, in source order
     std::unique_ptr<MainFunctionNode> mainFunction;
 
     explicit ProgramNode(MainFunctionNode* mainFn = nullptr, int ln = 1)
         : ASTNode(ln), mainFunction(mainFn) {}
+
+    void addInclude(IncludeNode* directive) {
+        if (directive) {
+            includes.emplace_back(directive);
+        }
+    }
 
     void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
 };

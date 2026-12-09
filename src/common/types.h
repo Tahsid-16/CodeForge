@@ -77,6 +77,22 @@ enum class Operator {
     POS         // + (Unary plus)
 };
 
+// Kind of directive that appears before main
+enum class DirectiveKind {
+    INCLUDE,          // #include <stdio.h> / #include "file.h"   (C, C++)
+    USING_NAMESPACE,  // using namespace std;                      (C++)
+    IMPORT            // import java.util.Scanner;                 (Java)
+};
+
+inline std::string directiveKindToString(DirectiveKind kind) {
+    switch (kind) {
+        case DirectiveKind::INCLUDE:         return "include";
+        case DirectiveKind::USING_NAMESPACE: return "using namespace";
+        case DirectiveKind::IMPORT:          return "import";
+    }
+    return "include";
+}
+
 // How the program's entry point was written
 enum class MainStyle {
     C_STYLE,    // int main() { ... }  /  void main() { ... }   (C, C++)

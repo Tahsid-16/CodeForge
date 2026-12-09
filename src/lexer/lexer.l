@@ -60,14 +60,19 @@ static int recordToken(const char* tokenName, int tokenId) {
     return tokenId;
 }
 
-/* Capture starting column of every lexeme before advancing col_num */
+/* Capture starting line/column of every lexeme before advancing col_num.
+   yylloc gives the parser exact token positions (@1.first_line in parser.y). */
 #define YY_USER_ACTION \
     token_col = col_num; \
-    col_num += yyleng;
+    yylloc.first_line = yylloc.last_line = line_num; \
+    yylloc.first_column = col_num; \
+    col_num += yyleng; \
+    yylloc.last_column = col_num - 1;
 %}
 
 %option never-interactive nounput noinput
 %x BLOCK_COMMENT
+%x SKIP_LINE
 
 DIGIT       [0-9]
 ID          [a-zA-Z_][a-zA-Z0-9_]*
@@ -103,6 +108,38 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
                             }
                             return 0;
                         }
+
+    /* Header Files: #include <name> / #include "name" (the header text is kept, not expanded) */
+"#"[ \t]*"include"[ \t]*"<"[^>\r\n]*">" {
+                            std::string text(yytext);
+                            size_t open = text.find('<');
+                            yylval.sval = new std::string(text.substr(open + 1, text.size() - open - 2));
+                            return recordToken("TOK_INCLUDE", TOK_INCLUDE);
+                        }
+"#"[ \t]*"include"[ \t]*\"[^\"\r\n]*\" {
+                            std::string text(yytext);
+                            size_t open = text.find('"');
+                            /* A leading quote marks a user header ("file.h") for the parser */
+                            yylval.sval = new std::string("\"" + text.substr(open + 1, text.size() - open - 2));
+                            return recordToken("TOK_INCLUDE", TOK_INCLUDE);
+                        }
+"#"[ \t]*[a-zA-Z_]*     {
+                            if (g_error_reporter) {
+                                std::string directive(yytext);
+                                std::string message = (directive.find("include") != std::string::npos)
+                                    ? "Malformed #include: expected #include <header> or #include \"header\""
+                                    : "Unsupported preprocessor directive '" + directive +
+                                          "' (only #include is supported)";
+                                g_error_reporter->reportLexical(line_num, message, token_col);
+                            }
+                            BEGIN(SKIP_LINE);
+                        }
+<SKIP_LINE>[^\r\n]+     { /* ignore the rest of an unsupported directive line */ }
+<SKIP_LINE>\r?\n        { line_num++; col_num = 1; BEGIN(INITIAL); }
+<SKIP_LINE><<EOF>>      { BEGIN(INITIAL); return 0; }
+"using"                 { return recordToken("TOK_USING", TOK_USING); }
+"namespace"             { return recordToken("TOK_NAMESPACE", TOK_NAMESPACE); }
+"import"                { return recordToken("TOK_IMPORT", TOK_IMPORT); }
 
     /* Type Keywords (C, C++, Java) */
 "int"                   { return recordToken("TOK_INT", TOK_INT); }

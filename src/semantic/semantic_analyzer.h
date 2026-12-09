@@ -1,6 +1,8 @@
 #ifndef CODEFORGE_SEMANTIC_SEMANTIC_ANALYZER_H
 #define CODEFORGE_SEMANTIC_SEMANTIC_ANALYZER_H
 
+#include <set>
+#include <string>
 #include "ast/ast.h"
 #include "common/error_reporter.h"
 #include "common/types.h"
@@ -14,6 +16,17 @@ private:
     ErrorReporter& errorReporter_;
     SourceLanguage targetLanguage_;
     DataType mainReturnType_ = DataType::VOID; // Return type of the enclosing 'main'
+
+    // Header files seen before main (#include / using namespace std / import)
+    std::set<std::string> includedHeaders_;
+    std::set<std::string> javaImports_;
+    bool usingNamespaceStd_ = false;
+    std::set<std::string> reportedMissingHeaders_; // report each missing header only once
+
+    bool hasHeader(const std::string& name) const;
+    bool hasJavaImport(const std::string& className) const;
+    void requireHeader(bool present, const std::string& key, const std::string& message, int line, int column);
+    void checkPrintHeaders(const PrintNode& node);
 
     // Type system & strict-mode helpers
     static bool isNumeric(DataType type);
@@ -53,6 +66,7 @@ public:
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
     void visit(ReturnNode& node) override;
+    void visit(IncludeNode& node) override;
     void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;
 };

@@ -6,6 +6,7 @@ source "$(dirname "$0")/test_helpers.sh"
 echo "=== Running CodeForge Parser Tests ==="
 
 cat << 'EOF2' > "$TMP_DIR/precedence.c"
+#include <stdio.h>
 int main() {
     printf(2 + 3 * 4);
     printf((2 + 3) * 4);
@@ -20,6 +21,7 @@ assert_pass_contains "Operator precedence and associativity" \
     --expect '"output":["14","20","3","-6","false"]'
 
 cat << 'EOF2' > "$TMP_DIR/dangling_else.c"
+#include <stdio.h>
 int main() {
     if (true)
         if (false)
@@ -56,6 +58,7 @@ assert_fail_contains "Missing semicolon is a syntax error" \
     --expect "[Syntax Error] Line 3" "unexpected 'int', expecting ';'"
 
 cat << 'EOF2' > "$TMP_DIR/recovery.c"
+#include <stdio.h>
 int main() {
     int a = ;
     int b = 2;
@@ -66,9 +69,10 @@ int main() {
 EOF2
 assert_fail_contains "Error recovery reports several errors in one run" \
     "$TMP_DIR/recovery.c" \
-    --expect "[Syntax Error] Line 2" "[Syntax Error] Line 4"
+    --expect "[Syntax Error] Line 3" "[Syntax Error] Line 5"
 
 cat << 'EOF2' > "$TMP_DIR/unclosed_block.c"
+#include <stdio.h>
 int main() {
     int a = 1;
     if (a > 0) {
@@ -105,9 +109,10 @@ cat << 'EOF2' > "$TMP_DIR/no_main.c"
 EOF2
 assert_fail_contains "A program without main is rejected" \
     "$TMP_DIR/no_main.c" \
-    --expect "unexpected end of file"
+    --expect "Program has no 'main' function"
 
 cat << 'EOF2' > "$TMP_DIR/void_main.c"
+#include <stdio.h>
 void main(void) {
     printf("void main");
 }

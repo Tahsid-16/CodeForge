@@ -55,6 +55,7 @@ public:
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
     void visit(ReturnNode& node) override;
+    void visit(IncludeNode& node) override;
     void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;
 };

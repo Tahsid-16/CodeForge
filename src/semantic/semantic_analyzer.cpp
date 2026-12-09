@@ -12,6 +12,10 @@ SemanticAnalyzer::SemanticAnalyzer(SymbolTable& symbolTable,
 
 bool SemanticAnalyzer::analyze(ProgramNode& root) {
     symbolTable_.clear();
+    includedHeaders_.clear();
+    javaImports_.clear();
+    usingNamespaceStd_ = false;
+    reportedMissingHeaders_.clear();
     size_t errorsBefore = errorReporter_.errorCount();
     root.accept(*this);
     return errorReporter_.errorCount() == errorsBefore;
@@ -138,6 +142,140 @@ void SemanticAnalyzer::checkBooleanCondition(const ExprNode* condition,
                 dataTypeToString(condition->inferredType) + "'.",
             col
         );
+    }
+}
+
+// ============================================================================
+// Header Files
+// ============================================================================
+
+namespace {
+
+// Standard headers CodeForge recognises. Headers are checked, not expanded:
+// each one makes certain library names (printf, cout, ...) available.
+const std::set<std::string>& cHeaders() {
+    static const std::set<std::string> headers = {
+        "stdio.h", "stdlib.h", "stdbool.h", "math.h", "string.h", "ctype.h", "limits.h", "conio.h"
+    };
+    return headers;
+}
+
+const std::set<std::string>& cppHeaders() {
+    static const std::set<std::string> headers = {
+        "iostream", "cstdio", "cstdlib", "cmath", "string", "cstring", "climits", "bits/stdc++.h"
+    };
+    return headers;
+}
+
+const std::set<std::string>& javaPackages() {
+    static const std::set<std::string> packages = {
+        "java.util.Scanner", "java.util.*", "java.lang.*", "java.io.*"
+    };
+    return packages;
+}
+
+} // namespace
+
+bool SemanticAnalyzer::hasHeader(const std::string& name) const {
+    return includedHeaders_.count(name) > 0 || includedHeaders_.count("bits/stdc++.h") > 0;
+}
+
+bool SemanticAnalyzer::hasJavaImport(const std::string& className) const {
+    return javaImports_.count("java.util." + className) > 0 || javaImports_.count("java.util.*") > 0;
+}
+
+void SemanticAnalyzer::requireHeader(bool present, const std::string& key,
+                                     const std::string& message, int line, int column) {
+    if (present || reportedMissingHeaders_.count(key) > 0) {
+        return;
+    }
+    reportedMissingHeaders_.insert(key);
+    errorReporter_.reportSemantic(line, message, column);
+}
+
+void SemanticAnalyzer::checkPrintHeaders(const PrintNode& node) {
+    // Strict-mode flavor errors already cover printf/cout in Java, so skip them there
+    if (targetLanguage_ == SourceLanguage::JAVA) {
+        return;
+    }
+
+    if (node.flavor == PrintFlavor::C_PRINTF) {
+        requireHeader(hasHeader("stdio.h") || hasHeader("cstdio"), "printf",
+                      "'printf' is declared in <stdio.h>; add '#include <stdio.h>' before main.",
+                      node.line, node.column);
+    } else if (node.flavor == PrintFlavor::CPP_COUT && targetLanguage_ != SourceLanguage::C) {
+        requireHeader(hasHeader("iostream"), "iostream",
+                      "'cout' is declared in <iostream>; add '#include <iostream>' before main.",
+                      node.line, node.column);
+        if (!node.stdQualified) {
+            requireHeader(usingNamespaceStd_, "using-std",
+                          "'cout' was not declared in this scope; write 'std::cout' or add 'using namespace std;' before main.",
+                          node.line, node.column);
+        }
+    }
+}
+
+void SemanticAnalyzer::visit(IncludeNode& node) {
+    const std::string lang = sourceLanguageToString(targetLanguage_);
+
+    switch (node.kind) {
+        case DirectiveKind::INCLUDE: {
+            if (targetLanguage_ == SourceLanguage::JAVA) {
+                errorReporter_.reportSemantic(node.line,
+                    "Strict Java mode error: Java has no #include; use 'import java.util.Scanner;' style imports.",
+                    node.column);
+                return;
+            }
+            bool isC = cHeaders().count(node.name) > 0;
+            bool isCpp = cppHeaders().count(node.name) > 0;
+            if (!node.systemHeader) {
+                errorReporter_.reportSemantic(node.line,
+                    "Cannot open \"" + node.name + "\": CodeForge compiles a single file, so only standard <...> headers are supported.",
+                    node.column);
+                return;
+            }
+            if (!isC && !isCpp) {
+                errorReporter_.reportSemantic(node.line,
+                    "Header <" + node.name + "> not found. Supported: stdio.h, stdlib.h, stdbool.h, math.h, "
+                    "string.h, iostream, cstdio, cmath, string, bits/stdc++.h.",
+                    node.column);
+                return;
+            }
+            if (targetLanguage_ == SourceLanguage::C && isCpp) {
+                errorReporter_.reportSemantic(node.line,
+                    "Strict C mode error: <" + node.name + "> is a C++ header; C uses headers like <stdio.h>.",
+                    node.column);
+                return;
+            }
+            includedHeaders_.insert(node.name);
+            return;
+        }
+
+        case DirectiveKind::USING_NAMESPACE:
+            if (targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::JAVA) {
+                errorReporter_.reportSemantic(node.line,
+                    "Strict " + lang + " mode error: 'using namespace std;' is C++ only.",
+                    node.column);
+                return;
+            }
+            usingNamespaceStd_ = true;
+            return;
+
+        case DirectiveKind::IMPORT:
+            if (targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::CPP) {
+                errorReporter_.reportSemantic(node.line,
+                    "Strict " + lang + " mode error: 'import' is Java syntax; use '#include <...>'.",
+                    node.column);
+                return;
+            }
+            if (javaPackages().count(node.name) == 0) {
+                errorReporter_.reportSemantic(node.line,
+                    "Cannot find '" + node.name + "' to import. Supported: java.util.Scanner, java.util.*.",
+                    node.column);
+                return;
+            }
+            javaImports_.insert(node.name);
+            return;
     }
 }
 
@@ -371,6 +509,12 @@ void SemanticAnalyzer::visit(BinaryExprNode& node) {
 void SemanticAnalyzer::visit(VarDeclNode& node) {
     validateTypeKeyword(node.rawKeyword, node.line, node.column);
 
+    // In C (unlike C++), 'bool' comes from <stdbool.h>
+    if (targetLanguage_ == SourceLanguage::C && node.rawKeyword == TypeKeyword::KW_BOOL) {
+        requireHeader(hasHeader("stdbool.h"), "stdbool",
+                      "'bool' needs '#include <stdbool.h>' in C.", node.line, node.column);
+    }
+
     bool hasInitializer = (node.initializer != nullptr);
     if (hasInitializer) {
         // Evaluate initializer before declaring so outer-scope shadowing works cleanly
@@ -437,6 +581,7 @@ void SemanticAnalyzer::visit(AssignNode& node) {
 
 void SemanticAnalyzer::visit(PrintNode& node) {
     validatePrintFlavor(node.flavor, node.line, node.column);
+    checkPrintHeaders(node);
 
     if (!node.expression) {
         return;
@@ -578,6 +723,9 @@ void SemanticAnalyzer::visit(MainFunctionNode& node) {
 }
 
 void SemanticAnalyzer::visit(ProgramNode& node) {
+    for (const auto& directive : node.includes) {
+        directive->accept(*this);
+    }
     if (node.mainFunction) {
         node.mainFunction->accept(*this);
     }

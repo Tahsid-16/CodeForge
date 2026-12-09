@@ -1,4 +1,6 @@
 // CodeForge: C Demo
+#include <stdio.h>
+
 int main() {
     int base = 10;
     float rate = 2.5;

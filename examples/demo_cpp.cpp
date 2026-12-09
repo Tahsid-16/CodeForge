@@ -1,4 +1,7 @@
 // CodeForge: C++ Demo
+#include <iostream>
+using namespace std;
+
 int main() {
     int score = 85;
     bool passed = false;

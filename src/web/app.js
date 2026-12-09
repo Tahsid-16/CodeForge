@@ -12,6 +12,9 @@
       lang: "cpp",
       code:
 `// CodeForge C++ Demo: Scoping & Conditionals
+#include <iostream>
+using namespace std;
+
 int main() {
     int score = 85;
     bool passed = false;
@@ -35,6 +38,8 @@ int main() {
       lang: "c",
       code:
 `// CodeForge C Demo: While Loop & Branching
+#include <stdio.h>
+
 int main() {
     int base = 10;
     int iterations = 4;
@@ -85,6 +90,8 @@ public class Main {
       lang: "c",
       code:
 `// Lexical Shadowing & String Literals
+#include <stdio.h>
+
 int main() {
     int x = 10;
     printf("Outer before block:");
@@ -124,6 +131,8 @@ int main() {
       lang: "c",
       code:
 `// Runtime Infinite-Loop Step Cap Demo
+#include <stdio.h>
+
 int main() {
     int i = 0;
     while (i < 5) {
@@ -159,7 +168,7 @@ int main() {
     output:  { title: "Program output",      hint: "What the program printed when it ran." },
   };
 
-  const KEYWORDS = new Set(["main", "if", "else", "while", "for", "do", "return", "break", "continue", "true", "false", "null",
+  const KEYWORDS = new Set(["main", "import", "if", "else", "while", "for", "do", "return", "break", "continue", "true", "false", "null",
     "class", "public", "private", "static", "final", "const", "new", "using", "namespace", "include", "switch", "case", "default"]);
   const TYPES = new Set(["int", "float", "double", "char", "bool", "boolean", "void", "long", "short", "string", "String", "auto"]);
   const BUILTINS = new Set(["cout", "cin", "endl", "printf", "scanf", "println", "print", "System", "out", "std"]);
@@ -314,6 +323,14 @@ int main() {
       html += span("t-com", line.slice(0, end + 2));
       i = end + 2;
       st.block = false;
+    }
+
+    // Preprocessor line: #include <stdio.h>
+    const pre = i === 0 ? /^(\s*)(#\s*[A-Za-z_]*)(\s*)(<[^>]*>|"[^"]*")?/.exec(line) : null;
+    if (pre && pre[2]) {
+      html += esc(pre[1]) + span("t-kw", pre[2]) + esc(pre[3]);
+      if (pre[4]) html += span("t-str", pre[4]);
+      i = pre[0].length;
     }
 
     const re = new RegExp(TOKEN_RE.source, "g");
@@ -834,6 +851,7 @@ int main() {
 
   function astChildren(node) {
     const out = [];
+    if (Array.isArray(node.includes)) node.includes.forEach((s, i) => out.push(["header[" + i + "]", s]));
     if (Array.isArray(node.statements)) node.statements.forEach((s, i) => out.push(["stmt[" + i + "]", s]));
     AST_KEYS.forEach((k) => {
       const v = node[k];
@@ -871,6 +889,7 @@ int main() {
     if (node.op !== undefined) details.push("'" + node.op + "'");
     if (node.value !== undefined && typeof node.value !== "object") details.push(JSON.stringify(node.value));
     if (node.flavor !== undefined) details.push(node.flavor);
+    if (node.kind !== undefined) details.push(node.kind);
     if (details.length) head.appendChild(el("span", "ast-detail", " (" + details.join(", ") + ")"));
 
     const meta = [];

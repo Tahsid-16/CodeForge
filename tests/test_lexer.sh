@@ -6,6 +6,7 @@ source "$(dirname "$0")/test_helpers.sh"
 echo "=== Running CodeForge Lexer Tests ==="
 
 cat << 'EOF2' > "$TMP_DIR/tokens.c"
+#include <stdbool.h>
 int main() {
     int count = 42;
     float rate = 2.5;
@@ -31,6 +32,7 @@ assert_pass_contains "Comments are skipped and line numbers still advance" \
     --expect "=== Tokens (14) ===" "TOK_INT             int                     5"
 
 cat << 'EOF2' > "$TMP_DIR/string.c"
+#include <stdio.h>
 int main() {
     printf("Tab\tand \"quotes\"");
     return 0;
@@ -51,6 +53,7 @@ assert_fail_contains "Unexpected character reported with line" \
     --expect "[Lexical Error] Line 2: Unexpected character '@'"
 
 cat << 'EOF2' > "$TMP_DIR/unterminated_string.c"
+#include <stdio.h>
 int main() {
     printf("never closed);
     return 0;
@@ -89,5 +92,29 @@ EOF2
 assert_pass_contains "'main' and 'return' are keyword tokens" \
     "$TMP_DIR/main_keyword.c" --tokens \
     --expect "TOK_MAIN            main" "TOK_RETURN          return"
+
+# Header files
+cat << 'EOF2' > "$TMP_DIR/include.c"
+#include <stdio.h>   // standard input/output
+#include<stdbool.h>
+int main() {
+    return 0;
+}
+EOF2
+assert_pass_contains "#include lines become TOK_INCLUDE tokens" \
+    "$TMP_DIR/include.c" --tokens \
+    --expect "TOK_INCLUDE         #include <stdio.h>" "TOK_INCLUDE         #include<stdbool.h>"
+
+cat << 'EOF2' > "$TMP_DIR/bad_directive.c"
+#define SIZE 10
+#include stdio.h
+int main() {
+    return 0;
+}
+EOF2
+assert_fail_contains "Unsupported and malformed preprocessor lines" \
+    "$TMP_DIR/bad_directive.c" \
+    --expect "[Lexical Error] Line 1: Unsupported preprocessor directive '#define'" \
+             "[Lexical Error] Line 2: Malformed #include"
 
 finish_tests "Lexer"

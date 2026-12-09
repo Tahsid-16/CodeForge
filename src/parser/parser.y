@@ -1,6 +1,7 @@
 /* CodeForge Parser (Verbose Error Diagnostics, Panic-Mode Recovery & String Literals) */
 
 %error-verbose
+%locations
 
 %code requires {
     #include <string>
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <string>
 #include <utility>
+#include <vector>
 #include "common/types.h"
 #include "common/error_reporter.h"
 #include "ast/ast.h"
@@ -24,6 +26,7 @@ extern int line_num;
 extern int token_col;
 extern char* yytext;
 extern codeforge::ErrorReporter* g_error_reporter;
+extern std::vector<codeforge::TokenInfo> g_tokens;
 
 /* Root AST pointer populated by yyparse() and consumed by src/main.cpp */
 codeforge::ProgramNode* g_ast_root = nullptr;
@@ -44,6 +47,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 
 /* Semantic value union shared with src/lexer/lexer.l via parser.tab.hpp */
 %union {
+    codeforge::IncludeNode* directive;
     int ival;
     double dval;
     bool bval;
@@ -58,7 +62,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 }
 
 /* Free discarded heap-allocated semantic values during panic-mode error recovery */
-%destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn>
+%destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn> <directive>
 
 /* Terminal Token Declarations (1-to-1 match with src/lexer/lexer.l) */
 %token TOK_INT TOK_FLOAT TOK_BOOL TOK_BOOLEAN
@@ -72,6 +76,8 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %token TOK_LBRACKET TOK_RBRACKET
 %token TOK_VOID TOK_PUBLIC TOK_CLASS TOK_STATIC TOK_STRING_TYPE
 %token <ival> TOK_MAIN TOK_RETURN
+%token <sval> TOK_INCLUDE
+%token TOK_USING TOK_NAMESPACE TOK_IMPORT
 %token <ival> TOK_INT_LIT
 %token <dval> TOK_FLOAT_LIT
 %token <sval> TOK_STRING_LIT
@@ -90,7 +96,9 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %right TOK_NOT UMINUS UPLUS
 
 /* Non-Terminal Types */
-%type <prog>  program
+%type <prog>  program header_list
+%type <directive> header
+%type <sval>  qualified_name
 %type <mainfn> main_function java_main_class
 %type <kw>    type_spec
 %type <stmt>  stmt var_decl var_decl_core assign_stmt assign_core return_stmt
@@ -102,11 +110,58 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 
 %%
 
-/* Every program is exactly one 'main' entry point ('main' is a keyword) */
+/* A program is its header files followed by exactly one 'main' ('main' is a keyword) */
 program
-    : main_function {
-        $$ = new codeforge::ProgramNode($1, 1);
+    : header_list main_function {
+        $1->mainFunction.reset($2);
+        $$ = $1;
         g_ast_root = $$;
+    }
+    ;
+
+header_list
+    : header_list header {
+        $1->addInclude($2);
+        $$ = $1;
+    }
+    | /* empty */ {
+        $$ = new codeforge::ProgramNode(nullptr, 1);
+    }
+    ;
+
+header
+    : TOK_INCLUDE {
+        std::string name = *$1;
+        delete $1;
+        bool isSystem = name.empty() || name[0] != '"';
+        if (!isSystem) {
+            name.erase(0, 1);
+        }
+        $$ = new codeforge::IncludeNode(
+            codeforge::DirectiveKind::INCLUDE, std::move(name), @1.first_line, isSystem
+        );
+    }
+    | TOK_USING TOK_NAMESPACE TOK_STD TOK_SEMI {
+        $$ = new codeforge::IncludeNode(codeforge::DirectiveKind::USING_NAMESPACE, "std", @1.first_line);
+    }
+    | TOK_IMPORT qualified_name TOK_SEMI {
+        std::string name = *$2;
+        delete $2;
+        $$ = new codeforge::IncludeNode(codeforge::DirectiveKind::IMPORT, std::move(name), @1.first_line);
+    }
+    ;
+
+/* java.util.Scanner  /  java.util.* */
+qualified_name
+    : TOK_ID { $$ = $1; }
+    | qualified_name TOK_DOT TOK_ID {
+        *$1 += "." + *$3;
+        delete $3;
+        $$ = $1;
+    }
+    | qualified_name TOK_DOT TOK_MUL {
+        *$1 += ".*";
+        $$ = $1;
     }
     ;
 
@@ -291,7 +346,9 @@ print_stmt
         $$ = new codeforge::PrintNode($3, codeforge::PrintFlavor::CPP_COUT, line_num);
     }
     | TOK_STD TOK_SCOPE TOK_COUT TOK_SHL expr TOK_SEMI {
-        $$ = new codeforge::PrintNode($5, codeforge::PrintFlavor::CPP_COUT, line_num);
+        codeforge::PrintNode* print = new codeforge::PrintNode($5, codeforge::PrintFlavor::CPP_COUT, line_num);
+        print->stdQualified = true;
+        $$ = print;
     }
     | TOK_SYSTEM TOK_DOT TOK_OUT TOK_DOT TOK_PRINTLN TOK_LPAREN expr TOK_RPAREN TOK_SEMI {
         $$ = new codeforge::PrintNode($7, codeforge::PrintFlavor::JAVA_SYSOUT, line_num);
@@ -355,6 +412,8 @@ static std::string friendlySyntaxMessage(std::string msg) {
         {"TOK_MAIN", "'main'"}, {"TOK_VOID", "'void'"}, {"TOK_RETURN", "'return'"},
         {"TOK_PUBLIC", "'public'"}, {"TOK_CLASS", "'class'"}, {"TOK_STATIC", "'static'"},
         {"TOK_STRING_TYPE", "'String'"},
+        {"TOK_INCLUDE", "#include"}, {"TOK_USING", "'using'"}, {"TOK_NAMESPACE", "'namespace'"},
+        {"TOK_IMPORT", "'import'"},
     };
     /* Longer names come first in the table where one is a prefix of another (TOK_INT_LIT before TOK_INT) */
     for (const auto& entry : names) {
@@ -379,9 +438,21 @@ void yyerror(const char* s) {
     if (yytext && yytext[0] != '\0' && yytext[0] != '\n' && yytext[0] != '\r') {
         msg += " (near '" + std::string(yytext) + "')";
     }
-    if (msg.find("expecting 'main'") != std::string::npos ||
-        msg.find("unexpected end of file, expecting 'int'") != std::string::npos) {
+    if (msg.find("expecting 'main'") != std::string::npos) {
         msg += ". Every statement must be inside 'int main() { ... }'";
+    }
+
+    /* Reaching end of file without ever seeing 'main' means the entry point is missing */
+    bool sawMain = false;
+    for (const auto& tok : g_tokens) {
+        if (tok.type == "TOK_MAIN") {
+            sawMain = true;
+            break;
+        }
+    }
+    if (!sawMain && msg.find("unexpected end of file") != std::string::npos) {
+        msg = "Program has no 'main' function: every program needs 'int main() { ... }' "
+              "(or a Java class with 'public static void main(String[] args)')";
     }
 
     if (g_error_reporter) {
