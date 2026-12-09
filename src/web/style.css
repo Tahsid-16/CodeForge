@@ -687,7 +687,9 @@ kbd {
 .out-empty { padding: 8px 14px; color: var(--mute); font-style: italic; }
 .out-end { margin-top: 10px; font-size: 12.5px; color: var(--mute); }
 /* Lines the user typed into the program while it ran */
-.out-line.typed .out-text { color: var(--pen); font-weight: 600; }
+.out-line.typed .typed-value { color: var(--pen); font-weight: 600; }
+.term-field { display: flex; align-items: baseline; min-width: 0; }
+.term-field > span { white-space: pre; }
 .out-line.typed .out-no::after { content: ">"; margin-left: 2px; }
 .out-line.prompt { background: var(--pen-soft); }
 .term-input {
@@ -697,7 +699,8 @@ kbd {
   background: transparent;
   border: 0;
   outline: none;
-  width: 100%;
+  flex: 1;
+  min-width: 6ch;
   padding: 0;
   caret-color: var(--pen);
 }

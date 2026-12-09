@@ -1,4 +1,6 @@
 #include "codegen/tac_interpreter.h"
+#include "common/printf_format.h"
+#include <cstdio>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -158,6 +160,9 @@ namespace codeforge
         inputsRead_.clear();
         pendingWords_.clear();
         terminal_.clear();
+        stdoutLine_.clear();
+        terminalLine_.clear();
+        endedMidLine_ = false;
         waitingForInput_ = false;
         waitingLine_ = 0;
     }
@@ -224,7 +229,9 @@ namespace codeforge
             {
                 line.pop_back();
             }
-            terminal_.push_back(TerminalLine{true, line});
+            // Text printed without '\n' just before (a prompt) shares the line with what was typed
+            terminal_.push_back(TerminalLine{true, line, terminalLine_});
+            terminalLine_.clear();
 
             std::istringstream words(line);
             std::string w;
@@ -362,10 +369,112 @@ namespace codeforge
         return RuntimeValue::makeInt(0);
     }
 
+    bool TACInterpreter::outputEndedMidLine() const
+    {
+        return endedMidLine_;
+    }
+
+    void TACInterpreter::emitText(const std::string &text)
+    {
+        if (liveOutput_)
+        {
+            *liveOutput_ << text;
+            liveOutput_->flush();
+        }
+        for (char c : text)
+        {
+            if (c == '\n')
+            {
+                outputs_.push_back(stdoutLine_);
+                terminal_.push_back(TerminalLine{false, terminalLine_, ""});
+                stdoutLine_.clear();
+                terminalLine_.clear();
+            }
+            else
+            {
+                stdoutLine_ += c;
+                terminalLine_ += c;
+            }
+        }
+    }
+
+    // Keeps the last unfinished line. While the program waits for input, the
+    // terminal's unfinished line is the prompt shown in front of the input box.
+    void TACInterpreter::finishOutput()
+    {
+        endedMidLine_ = !stdoutLine_.empty();
+        if (!stdoutLine_.empty())
+        {
+            outputs_.push_back(stdoutLine_);
+            stdoutLine_.clear();
+        }
+        if (!terminalLine_.empty() && !waitingForInput_)
+        {
+            terminal_.push_back(TerminalLine{false, terminalLine_, ""});
+            terminalLine_.clear();
+        }
+    }
+
+    namespace
+    {
+        // Formats one printf conversion ("%5d", "%.2f", "%s") the way C does
+        std::string formatConversion(const std::string &spec, const RuntimeValue &value)
+        {
+            std::vector<FormatPiece> pieces;
+            std::string error;
+            if (!parsePrintfFormat(spec, pieces, error) || pieces.size() != 1 || !pieces[0].isConversion)
+            {
+                return value.toDisplayString();
+            }
+            const FormatPiece &p = pieces[0];
+            std::string cfmt = "%" + p.flags;
+            if (p.width >= 0)
+                cfmt += std::to_string(p.width);
+            if (p.precision >= 0)
+                cfmt += "." + std::to_string(p.precision);
+
+            std::vector<char> buffer(512);
+            int written = 0;
+            if (p.conversion == 'd')
+            {
+                int v = value.type == DataType::BOOL ? (value.boolVal ? 1 : 0) : value.intVal;
+                cfmt += "d";
+                written = std::snprintf(buffer.data(), buffer.size(), cfmt.c_str(), v);
+            }
+            else if (p.conversion == 'f')
+            {
+                cfmt += "f";
+                written = std::snprintf(buffer.data(), buffer.size(), cfmt.c_str(), value.asDouble());
+            }
+            else
+            {
+                cfmt += "s";
+                std::string text = value.type == DataType::STRING ? value.strVal : value.toDisplayString();
+                buffer.resize(text.size() + 512);
+                written = std::snprintf(buffer.data(), buffer.size(), cfmt.c_str(), text.c_str());
+            }
+            if (written < 0)
+            {
+                return value.toDisplayString();
+            }
+            if (static_cast<size_t>(written) >= buffer.size())
+            {
+                written = static_cast<int>(buffer.size()) - 1; // huge %f values are cut, never overflowed
+            }
+            return std::string(buffer.data(), static_cast<size_t>(written));
+        }
+    } // namespace
+
     bool TACInterpreter::execute(const TACProgram &program)
     {
         reset();
+        bool ok = runProgram(program);
+        finishOutput();
+        return ok;
+    }
 
+    bool TACInterpreter::runProgram(const TACProgram &program)
+    {
         const auto &instructions = program.getInstructions();
         if (instructions.empty())
         {
@@ -656,14 +765,15 @@ namespace codeforge
             case TACOp::PRINT:
             {
                 RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
-                std::string text = val.toDisplayString();
-                if (liveOutput_)
-                {
-                    *liveOutput_ << text << "\n";
-                    liveOutput_->flush();
-                }
-                terminal_.push_back(TerminalLine{false, text});
-                outputs_.push_back(std::move(text));
+                emitText(val.toDisplayString() + "\n");
+                ++pc;
+                break;
+            }
+
+            case TACOp::WRITE:
+            {
+                RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
+                emitText(instr.arg2.empty() ? val.toDisplayString() : formatConversion(instr.arg2, val));
                 ++pc;
                 break;
             }
@@ -725,7 +835,12 @@ namespace codeforge
                 ss << ",";
             }
             ss << "{\"kind\":\"" << (terminal_[i].isInput ? "input" : "output")
-               << "\",\"text\":\"" << escapeJson(terminal_[i].text) << "\"}";
+               << "\",\"text\":\"" << escapeJson(terminal_[i].text) << "\"";
+            if (terminal_[i].isInput)
+            {
+                ss << ",\"prompt\":\"" << escapeJson(terminal_[i].prompt) << "\"";
+            }
+            ss << "}";
         }
         ss << "]";
         return ss.str();
@@ -738,7 +853,7 @@ namespace codeforge
             return "null";
         }
         return "{\"type\":\"" + dataTypeToString(waitingType_) + "\",\"line\":" +
-               std::to_string(waitingLine_) + "}";
+               std::to_string(waitingLine_) + ",\"prompt\":\"" + escapeJson(terminalLine_) + "\"}";
     }
 
     std::string TACInterpreter::runtimeErrorToJson() const

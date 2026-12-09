@@ -24,6 +24,7 @@ CodeForge is an educational web-based compiler and execution environment support
   - Variable declarations and assignments (`int x = 10;`, `x = x + 1;`)
   - Branching (`if`, `if-else`) and loops (`while`, `for`)
   - Output: `print(...)`, `printf(...)`, `cout << ...`, `std::cout << ...`, `System.out.println(...)`
+  - `printf` with a format string, like C: `printf("%d\n", i);`, `printf("Total: %.2f\n", total);`. Supported conversions are `%d`/`%i` (int, bool), `%f`/`%lf` (float), `%s` (string) and `%%`, with flags (`-`, `+`, space, `0`), width and precision (`%5d`, `%-5d`, `%05d`, `%8.3f`). The compiler checks that the number and types of the values match the format. As in C, a line ends only where the format has `\n`, so `printf("Age: "); scanf("%d", &age);` keeps the prompt and the typed value on one line. `printf(x);` with a single value still prints it on its own line. (`%c` is not supported because CodeForge has no `char` type.)
   - Input: `scanf("%d %f", &a, &b);`, `cin >> a >> b;`, and Java `Scanner` (`sc.nextInt()`, `sc.nextFloat()`, `sc.nextBoolean()`). Like a real program, input is typed **while the program runs**, in the same terminal that shows its output: the program prints its prompt, then waits for a line from the keyboard.
   - Nested blocks (`{ ... }`) with lexical scoping and variable shadowing
 - **Diagnostics**:
@@ -179,7 +180,7 @@ Run the compiler on any source file with inspection and language flags:
 
 ## Running Automated Tests
 
-CodeForge includes **79 automated end-to-end tests** covering every phase: tokens and literal limits, grammar and syntax errors, headers, `main`, input, casts, warnings, strict language modes, TAC generation, short-circuit evaluation, interactive input, JSON contracts, and runtime guards.
+CodeForge includes **83 automated end-to-end tests** covering every phase: tokens and literal limits, grammar and syntax errors, headers, `main`, input, `printf` formats, casts, warnings, strict language modes, TAC generation, short-circuit evaluation, interactive input, JSON contracts, and runtime guards.
 
 ```bash
 # Run every suite (lexer, parser, semantic, codegen)

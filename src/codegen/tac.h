@@ -40,7 +40,8 @@ enum class TACOp {
     GOTO,
     IF_FALSE,
     IF_TRUE,
-    PRINT,
+    PRINT,    // print arg1 on its own line (print / cout / println / printf(x))
+    WRITE,    // write arg1 with no line break; arg2 is the printf conversion ("%d"), if any
     READ,     // read one value of resultType from the program's input into result
     RETURN    // return from main: ends the program with an exit code
 };

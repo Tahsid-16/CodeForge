@@ -146,11 +146,16 @@ All four language output idioms converge into a single `PrintNode` carrying its 
 
 ```bnf
 <print_stmt>    ::= TOK_PRINT TOK_LPAREN <expr> TOK_RPAREN TOK_SEMI
-                  | TOK_PRINTF TOK_LPAREN <expr> TOK_RPAREN TOK_SEMI
+                  | TOK_PRINTF TOK_LPAREN <expr> <printf_args> TOK_RPAREN TOK_SEMI
                   | TOK_COUT TOK_SHL <expr> TOK_SEMI
                   | TOK_STD TOK_SCOPE TOK_COUT TOK_SHL <expr> TOK_SEMI
                   | TOK_SYSTEM TOK_DOT TOK_OUT TOK_DOT TOK_PRINTLN TOK_LPAREN <expr> TOK_RPAREN TOK_SEMI
+
+<printf_args>   ::= <printf_args> TOK_COMMA <expr>
+                  | ε
 ```
+
+When the first `printf` argument is a string literal it is the **format** (`printf("%d\n", i);`): the `PrintNode` is marked `isFormatted`, keeps the format text and the values in `args`, and the semantic analyzer checks each conversion (`%d` int/bool, `%f` float, `%s` string, `%%`) against its value. Any other single value (`printf(x);`) is CodeForge's shortcut that prints the value on its own line. In the TAC, a formatted `printf` becomes `write` instructions (`write "%d", i#2`, `write "\n"`), and output lines end only at `\n`, like C.
 
 ### 3.4.1 User Input
 `scanf`, `cin >>` and Java's `Scanner` converge into `InputNode` (statements) and `ScannerCallNode` (an expression such as `sc.nextInt()`). A `scanf` target without `&` is still parsed so the semantic analyzer can explain the mistake.
@@ -275,7 +280,7 @@ Because `TOK_ELSE` has higher precedence than `LOWER_THAN_ELSE`, Bison always **
 | `<if_stmt>` | `IfNode` | `condition`, `thenBranch`, `elseBranch` (nullable) |
 | `<while_stmt>` | `WhileNode` | `condition`, `body` |
 | `<for_stmt>` | `ForNode` | `init`, `condition`, `update`, `body` |
-| `<print_stmt>` | `PrintNode` | `expression`, `flavor` (`GENERIC_PRINT`, `C_PRINTF`, `CPP_COUT`, `JAVA_SYSOUT`) |
+| `<print_stmt>` | `PrintNode` | `expression`, `flavor` (`GENERIC_PRINT`, `C_PRINTF`, `CPP_COUT`, `JAVA_SYSOUT`); for `printf("format", ...)`: `isFormatted`, `format`, `args` |
 | `<expr>` (binary) | `BinaryExprNode` | `op` (`Operator`), `left`, `right` |
 | `<expr>` (unary) | `UnaryExprNode` | `op` (`Operator::NOT`, `NEG`, `POS`), `operand` |
 | `<expr>` (cast) | `CastNode` | `targetType`, `operand`, `isImplicit` (set when the semantic analyzer inserts an implicit `float` → `int` cast) |

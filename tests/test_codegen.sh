@@ -162,8 +162,8 @@ cat << 'EOF2' > "$TMP_DIR/short_circuit.c"
 #include <stdbool.h>
 int main() {
     int d = 0;
-    if (d != 0 && 10 / d > 1) { printf("bad"); }
-    if (d == 0 || 10 / d > 1) { printf("or-ok"); }
+    if (d != 0 && 10 / d > 1) { printf("bad\n"); }
+    if (d == 0 || 10 / d > 1) { printf("or-ok\n"); }
     bool both = true && false;
     bool either = false || true;
     printf(both);
@@ -184,7 +184,7 @@ int main() {
         printf(x);
         return 3;
     }
-    printf("never printed");
+    printf("never printed\n");
     return 0;
 }
 EOF2
@@ -212,9 +212,9 @@ assert_pass_contains "Variable named t0 is not overwritten by temporaries" \
 echo "3 4.5" > "$TMP_DIR/in_scanf.txt"
 TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "scanf reads an int and a float" \
     tests/valid/input_scanf.c --json \
-    --expect '"success":true' '"output":["Enter an int and a float:","7.5"]' \
+    --expect '"success":true' '"output":["Enter an int and a float: 7.5"]' \
              '"text":"a#1 = read int"' '"text":"b#1 = read float"' '"inputsRead":["3","4.5"]' \
-             '"terminal":[{"kind":"output","text":"Enter an int and a float:"},{"kind":"input","text":"3 4.5"},{"kind":"output","text":"7.5"}]'
+             '"terminal":[{"kind":"input","text":"3 4.5","prompt":"Enter an int and a float: "},{"kind":"output","text":"7.5"}]'
 
 printf '6\n7\n1\n' > "$TMP_DIR/in_cin.txt"
 TEST_INPUT="$TMP_DIR/in_cin.txt" assert_pass_contains "cin >> a >> b reads values across lines" \
@@ -231,17 +231,18 @@ TEST_INPUT="$TMP_DIR/in_bad.txt" assert_fail_contains "Input that is not a numbe
     tests/valid/input_scanf.c --json \
     --expect '"success":false' "Input 'abc' is not a valid int."
 
-# In the terminal, the prompt is printed before the program waits for the keyboard
+# In the terminal, the prompt is printed before the program waits for the keyboard.
+# (Typed input is not echoed into a pipe, so the answer follows the prompt directly.)
 TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "Terminal run prints the prompt, reads input, then continues" \
     tests/valid/input_scanf.c --output \
     --expect "=== Program Output ===
-Enter an int and a float:
-7.5
+Enter an int and a float: 7.5
 [Program exited with code 0]"
 
 assert_fail_contains "Terminal run stops when the input ends" \
     tests/valid/input_scanf.c --output \
-    --expect "Enter an int and a float:" "[Runtime Error at line 7: The program asked for input (int) but the input ended.]"
+    --expect "Enter an int and a float: 
+[Runtime Error at line 7: The program asked for input (int) but the input ended.]"
 
 assert_output_lacks "Compiling without --output does not run the program or ask for input" \
     tests/valid/input_scanf.c --tac --expect "=== Program Output ===" "[Program exited" "Runtime Error"
@@ -249,15 +250,34 @@ assert_output_lacks "Compiling without --output does not run the program or ask 
 # Web IDE: with no more input the program pauses and says what it is waiting for
 assert_pass_contains "JSON run pauses and reports the value it is waiting for" \
     tests/valid/input_scanf.c --json \
-    --expect '"success":true' '"waitingForInput":{"type":"int","line":7}' \
-             '"terminal":[{"kind":"output","text":"Enter an int and a float:"}]'
+    --expect '"success":true' '"terminal":[]' \
+             '"waitingForInput":{"type":"int","line":7,"prompt":"Enter an int and a float: "}'
 
 echo "3" > "$TMP_DIR/in_partial.txt"
 TEST_INPUT="$TMP_DIR/in_partial.txt" assert_pass_contains "One typed line is used, then it waits for the next value" \
     tests/valid/input_scanf.c --json \
-    --expect '"waitingForInput":{"type":"float","line":7}' '{"kind":"input","text":"3"}'
+    --expect '"waitingForInput":{"type":"float","line":7,"prompt":""}' \
+             '{"kind":"input","text":"3","prompt":"Enter an int and a float: "}'
 
 TEST_INPUT="$TMP_DIR/in_scanf.txt" assert_pass_contains "A finished program is not waiting for input" \
     tests/valid/input_scanf.c --json --expect '"waitingForInput":null'
+
+# printf with a format string, like C: lines end only where the format has \n
+assert_pass_contains "printf formats %d, %.2f, %f, %s, widths and %%" \
+    tests/valid/printf_format.c --output --expect \
+"=== Program Output ===
+0
+1
+2
+Age 20, height 1.76 m (1.756000), ok=1, done, 100%
+[   20] [20   ] [00020] [   1.756]
+Sum: 5 (same line)
+20
+no newline at the end
+[Program exited with code 0]"
+
+assert_pass_contains "printf becomes write instructions in the TAC" \
+    tests/valid/printf_format.c --tac --expect \
+    'write "%d", i#2' 'write "\n"' 'write "%.2f", height#1' 'write " (same line)\n"'
 
 finish_tests "Codegen"

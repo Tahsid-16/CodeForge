@@ -141,6 +141,14 @@ void ASTPrinter::visit(AssignNode& node) {
 }
 
 void ASTPrinter::visit(PrintNode& node) {
+    if (node.isFormatted) {
+        writeHeader("Print(" + printFlavorToString(node.flavor) + ") format=\"" +
+                    escapeJson(node.format) + "\" [line " + std::to_string(node.line) + "]");
+        for (size_t i = 0; i < node.args.size(); ++i) {
+            visitChild(node.args[i].get(), "arg" + std::to_string(i + 1), i + 1 == node.args.size());
+        }
+        return;
+    }
     writeHeader("Print(" + printFlavorToString(node.flavor) + ") [line " +
                 std::to_string(node.line) + "]");
     visitChild(node.expression.get(), "expr", true);
@@ -381,10 +389,20 @@ void ASTJsonSerializer::visit(PrintNode& node) {
     out_ << "{"
          << "\"nodeType\":\"Print\","
          << "\"line\":" << node.line << ","
-         << "\"flavor\":\"" << escapeJson(printFlavorToString(node.flavor)) << "\","
-         << "\"expression\":";
+         << "\"flavor\":\"" << escapeJson(printFlavorToString(node.flavor)) << "\",";
+    if (node.isFormatted) {
+        out_ << "\"format\":\"" << escapeJson(node.format) << "\",";
+    }
+    out_ << "\"expression\":";
     visitOrNull(node.expression.get());
-    out_ << "}";
+    out_ << ",\"args\":[";
+    for (size_t i = 0; i < node.args.size(); ++i) {
+        if (i > 0) {
+            out_ << ",";
+        }
+        visitOrNull(node.args[i].get());
+    }
+    out_ << "]}";
 }
 
 void ASTJsonSerializer::visit(BlockNode& node) {

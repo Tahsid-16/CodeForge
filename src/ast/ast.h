@@ -248,6 +248,12 @@ public:
     PrintFlavor flavor;
     bool stdQualified = false; // true for 'std::cout', false for plain 'cout' (needs 'using namespace std;')
 
+    // printf("format", args...): the format string and its values (expression is null).
+    // Output only breaks lines where the format has '\n', like real C.
+    bool isFormatted = false;
+    std::string format;
+    std::vector<std::unique_ptr<ExprNode>> args;
+
     // Constructor 1: Standard (defaults to GENERIC_PRINT)
     PrintNode(ExprNode* expr, int ln = 0)
         : StmtNode(ln), expression(expr), flavor(PrintFlavor::GENERIC_PRINT) {}

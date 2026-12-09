@@ -342,6 +342,9 @@ int main(int argc, char* argv[]) {
     tacInterpreter.setLiveOutput(&std::cout); // prints appear as they happen; input is typed here
     tacInterpreter.execute(*programToRun);
 
+    if (tacInterpreter.outputEndedMidLine()) {
+        std::cout << "\n"; // the program's last line had no '\n'
+    }
     if (tacInterpreter.hasRuntimeError()) {
         std::cout << "[" << tacInterpreter.getRuntimeError() << "]\n";
         return 1;

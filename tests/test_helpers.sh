@@ -53,13 +53,14 @@ _run() {
         RUN_OUTPUT=$("$COMPILER" "$RUN_FILE" < "$stdin_file" 2>&1)
     fi
     RUN_STATUS=$?
+    RUN_OUTPUT="${RUN_OUTPUT//$'\r'/}" # Windows line endings
 }
 
 _check_contains() {
     local name="$1"
     local expected
     for expected in "${RUN_EXPECT[@]}"; do
-        if ! echo "$RUN_OUTPUT" | grep -qF -- "$expected"; then
+        if [[ "$RUN_OUTPUT" != *"$expected"* ]]; then
             echo "[FAIL] $name (missing expected text: $expected)"
             echo "$RUN_OUTPUT"
             FAIL=$((FAIL + 1))
@@ -106,7 +107,7 @@ assert_output_lacks() {
     _run
     local unexpected
     for unexpected in "${RUN_EXPECT[@]}"; do
-        if echo "$RUN_OUTPUT" | grep -qF -- "$unexpected"; then
+        if [[ "$RUN_OUTPUT" == *"$unexpected"* ]]; then
             echo "[FAIL] $name (unexpected text present: $unexpected)"
             echo "$RUN_OUTPUT"
             FAIL=$((FAIL + 1))

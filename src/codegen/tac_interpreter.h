@@ -32,10 +32,12 @@ struct RuntimeValue {
 // Converts a value for a CAST instruction: (int) truncates, (float) widens, (bool) tests != 0
 RuntimeValue castValue(const RuntimeValue& val, DataType target);
 
-// One entry of the program's terminal: a printed line or a line the user typed
+// One line of the program's terminal: a printed line, or a line the user typed.
+// 'prompt' is text printed on that line just before the user typed (printf("Age: ")).
 struct TerminalLine {
     bool isInput;
     std::string text;
+    std::string prompt;
 };
 
 class TACInterpreter {
@@ -55,6 +57,13 @@ private:
     std::deque<std::string> pendingWords_;   // rest of the line the user typed last
     std::vector<std::string> inputsRead_;
     std::vector<TerminalLine> terminal_;
+    std::string stdoutLine_;     // printed text after the last '\n' (not finished yet)
+    std::string terminalLine_;   // same, for the terminal transcript (cleared when the user types)
+    bool endedMidLine_ = false;
+
+    bool runProgram(const TACProgram& program);
+    void emitText(const std::string& text);   // program output; lines end only at '\n'
+    void finishOutput();
 
     bool nextInputWord(const TACInstruction& instr, std::string& word);
     bool readValue(const TACInstruction& instr, RuntimeValue& out);
@@ -82,6 +91,10 @@ public:
 
     // Output lines and typed lines in the order they happened
     const std::vector<TerminalLine>& getTerminal() const;
+
+    // True when the last thing printed did not end with '\n' (the CLI then adds one
+    // before its "[Program exited ...]" line)
+    bool outputEndedMidLine() const;
 
     // Executes a TACProgram; returns true if execution finished with no runtime error
     bool execute(const TACProgram& program);

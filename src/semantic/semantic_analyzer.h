@@ -74,6 +74,7 @@ public:
     void visit(VarDeclNode& node) override;
     void visit(AssignNode& node) override;
     void visit(PrintNode& node) override;
+    void checkPrintfFormat(PrintNode& node);
     void visit(BlockNode& node) override;
     void visit(IfNode& node) override;
     void visit(WhileNode& node) override;

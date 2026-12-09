@@ -1,4 +1,5 @@
 #include "semantic/semantic_analyzer.h"
+#include "common/printf_format.h"
 #include <cctype>
 #include <string>
 #include <vector>
@@ -930,6 +931,24 @@ void SemanticAnalyzer::visit(PrintNode& node) {
     validatePrintFlavor(node.flavor, node.line, node.column);
     checkPrintHeaders(node);
 
+    if (node.isFormatted) {
+        checkPrintfFormat(node);
+        return;
+    }
+
+    if (!node.args.empty()) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "The first argument of printf must be a format string, for example printf(\"%d\\n\", x);",
+            node.column
+        );
+        for (auto& arg : node.args) {
+            if (arg) {
+                arg->accept(*this);
+            }
+        }
+    }
+
     if (!node.expression) {
         return;
     }
@@ -942,6 +961,63 @@ void SemanticAnalyzer::visit(PrintNode& node) {
             "Cannot print an expression of type '" + dataTypeToString(node.expression->inferredType) + "'.",
             node.column
         );
+    }
+}
+
+// printf("format", args...): the conversions must match the values in number and type
+void SemanticAnalyzer::checkPrintfFormat(PrintNode& node) {
+    for (auto& arg : node.args) {
+        if (arg) {
+            arg->accept(*this);
+        }
+    }
+
+    std::vector<FormatPiece> pieces;
+    std::string error;
+    if (!parsePrintfFormat(node.format, pieces, error)) {
+        errorReporter_.reportSemantic(node.line, "printf format: " + error, node.column);
+        return;
+    }
+
+    std::vector<const FormatPiece*> conversions;
+    for (const auto& piece : pieces) {
+        if (piece.isConversion) {
+            conversions.push_back(&piece);
+        }
+    }
+    if (conversions.size() != node.args.size()) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "printf format has " + std::to_string(conversions.size()) +
+                (conversions.size() == 1 ? " conversion" : " conversions") + " but " +
+                std::to_string(node.args.size()) +
+                (node.args.size() == 1 ? " value was" : " values were") + " given.",
+            node.column
+        );
+        return;
+    }
+
+    for (size_t i = 0; i < conversions.size(); ++i) {
+        ExprNode* arg = node.args[i].get();
+        if (!arg || arg->hasTypeError()) {
+            continue;
+        }
+        DataType type = arg->inferredType;
+        const FormatPiece& spec = *conversions[i];
+        std::string where = "Value " + std::to_string(i + 1) + " for '" + spec.text + "'";
+        std::string problem;
+        if (spec.conversion == 'd' && type != DataType::INT && type != DataType::BOOL) {
+            problem = where + " must be an int, but it is " + dataTypeToString(type) +
+                      (type == DataType::FLOAT ? "; use %f, or write (int) before it." : ".");
+        } else if (spec.conversion == 'f' && type != DataType::FLOAT) {
+            problem = where + " must be a float, but it is " + dataTypeToString(type) +
+                      (type == DataType::INT ? "; use %d, or write (float) before it." : ".");
+        } else if (spec.conversion == 's' && type != DataType::STRING) {
+            problem = where + " must be a string, but it is " + dataTypeToString(type) + ".";
+        }
+        if (!problem.empty()) {
+            errorReporter_.reportSemantic(arg->line > 0 ? arg->line : node.line, problem, node.column);
+        }
     }
 }
 

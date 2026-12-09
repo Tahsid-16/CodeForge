@@ -60,10 +60,12 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
     codeforge::BlockNode* block;
     codeforge::MainFunctionNode* mainfn;
     codeforge::ProgramNode* prog;
+    std::vector<codeforge::ExprNode*>* exprlist;
 }
 
 /* Free discarded heap-allocated semantic values during panic-mode error recovery */
 %destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn> <directive> <input>
+%destructor { if ($$) { for (auto* e : *$$) delete e; delete $$; } } <exprlist>
 
 /* Terminal Token Declarations (1-to-1 match with src/lexer/lexer.l) */
 %token TOK_INT TOK_FLOAT TOK_BOOL TOK_BOOLEAN
@@ -109,6 +111,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %type <expr>  expr for_cond scanner_call
 %type <stmt>  input_stmt scanner_decl
 %type <input> scanf_args cin_targets
+%type <exprlist> printf_args
 
 %start program
 
@@ -337,6 +340,17 @@ for_update
     | /* empty */   { $$ = nullptr; }
     ;
 
+/* , a , b + 1   (the values after a printf format) */
+printf_args
+    : printf_args TOK_COMMA expr {
+        $1->push_back($3);
+        $$ = $1;
+    }
+    | /* empty */ {
+        $$ = new std::vector<codeforge::ExprNode*>();
+    }
+    ;
+
 /* ---------------- User input ---------------- */
 input_stmt
     : TOK_SCANF TOK_LPAREN TOK_STRING_LIT scanf_args TOK_RPAREN TOK_SEMI {
@@ -422,8 +436,28 @@ print_stmt
     : TOK_PRINT TOK_LPAREN expr TOK_RPAREN TOK_SEMI {
         $$ = new codeforge::PrintNode($3, codeforge::PrintFlavor::GENERIC_PRINT, line_num);
     }
-    | TOK_PRINTF TOK_LPAREN expr TOK_RPAREN TOK_SEMI {
-        $$ = new codeforge::PrintNode($3, codeforge::PrintFlavor::C_PRINTF, line_num);
+    | TOK_PRINTF TOK_LPAREN expr printf_args TOK_RPAREN TOK_SEMI {
+        /* Like C: a string literal first argument is the format ("%d\n", i).
+           printf(x) with any other single value is CodeForge's shortcut that
+           prints the value on its own line. */
+        auto* literal = dynamic_cast<codeforge::StringLiteralNode*>($3);
+        if (literal != nullptr) {
+            auto* print = new codeforge::PrintNode(nullptr, codeforge::PrintFlavor::C_PRINTF, line_num);
+            print->isFormatted = true;
+            print->format = literal->value;
+            for (auto* arg : *$4) {
+                print->args.emplace_back(arg);
+            }
+            delete $3;
+            $$ = print;
+        } else {
+            auto* print = new codeforge::PrintNode($3, codeforge::PrintFlavor::C_PRINTF, line_num);
+            for (auto* arg : *$4) {
+                print->args.emplace_back(arg); /* reported by the semantic analyzer */
+            }
+            $$ = print;
+        }
+        delete $4;
     }
     | TOK_COUT TOK_SHL expr TOK_SEMI {
         $$ = new codeforge::PrintNode($3, codeforge::PrintFlavor::CPP_COUT, line_num);

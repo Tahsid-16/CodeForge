@@ -51,8 +51,7 @@ int main() {
     }
 
     if (base > 20) {
-        printf("Result exceeded threshold:");
-        printf(base);
+        printf("Result exceeded threshold: %d\\n", base);
     } else {
         printf(counter);
     }
@@ -96,12 +95,11 @@ int main() {
     int count;
     float price;
 
-    printf("Enter count and price:");
+    printf("Enter count and price: ");
     scanf("%d %f", &count, &price);
 
     float total = count * price;
-    printf("Total:");
-    printf(total);
+    printf("Total: %.2f\\n", total);
     return 0;
 }
 `
@@ -116,17 +114,14 @@ int main() {
 
 int main() {
     int x = 10;
-    printf("Outer before block:");
-    printf(x);
+    printf("Outer before block: %d\\n", x);
 
     {
         int x = 99;
-        printf("Inner shadowed x:");
-        printf(x);
+        printf("Inner shadowed x: %d\\n", x);
     }
 
-    printf("Outer after block:");
-    printf(x);
+    printf("Outer after block: %d\\n", x);
     return 0;
 }
 `
@@ -778,13 +773,14 @@ int main() {
   function terminalRows(data) {
     const rows = [];
     const terminal = arr(data && data.terminal);
-    if (terminal.length === 0) {
+    if (!data || !Array.isArray(data.terminal)) {
       outputLines(data).forEach((text) => rows.push({ text, typed: false }));
       return rows;
     }
     terminal.forEach((entry) => {
       if (entry.kind === "input") {
-        rows.push({ text: String(entry.text), typed: true });
+        // printf("Age: ") then typing 20 shows as one line: "Age: 20"
+        rows.push({ text: String(entry.text), typed: true, prompt: String(entry.prompt || "") });
         return;
       }
       String(entry.text).replace(/\r\n?/g, "\n").split("\n")
@@ -810,7 +806,10 @@ int main() {
       input.disabled = true;
       run({ keepInput: true });
     });
-    row.appendChild(input);
+    const field = el("span", "out-text term-field");
+    if (waiting.prompt) field.appendChild(el("span", "", waiting.prompt));
+    field.appendChild(input);
+    row.appendChild(field);
     return { row, input };
   }
 
@@ -839,7 +838,14 @@ int main() {
       rows.forEach((line, i) => {
         const row = el("div", line.typed ? "out-line typed" : "out-line");
         row.appendChild(el("span", "out-no", i + 1));
-        row.appendChild(el("span", "out-text", line.text === "" ? "\u200B" : line.text));
+        if (line.typed) {
+          const text = el("span", "out-text");
+          if (line.prompt) text.appendChild(el("span", "", line.prompt));
+          text.appendChild(el("span", "typed-value", line.text === "" ? "\u200B" : line.text));
+          row.appendChild(text);
+        } else {
+          row.appendChild(el("span", "out-text", line.text === "" ? "\u200B" : line.text));
+        }
         sheet.appendChild(row);
       });
     }
@@ -930,6 +936,7 @@ int main() {
     const out = [];
     if (Array.isArray(node.includes)) node.includes.forEach((s, i) => out.push(["header[" + i + "]", s]));
     if (Array.isArray(node.statements)) node.statements.forEach((s, i) => out.push(["stmt[" + i + "]", s]));
+    if (Array.isArray(node.args)) node.args.forEach((s, i) => { if (s) out.push(["arg[" + i + "]", s]); });
     AST_KEYS.forEach((k) => {
       const v = node[k];
       if (v && typeof v === "object") out.push([k, v]);
@@ -967,6 +974,7 @@ int main() {
     if (node.op !== undefined) details.push("'" + node.op + "'");
     if (node.value !== undefined && typeof node.value !== "object") details.push(JSON.stringify(node.value));
     if (node.flavor !== undefined) details.push(node.flavor);
+    if (typeof node.format === "string" && node.nodeType === "Print") details.push("format " + JSON.stringify(node.format));
     if (node.kind !== undefined) details.push(node.kind);
     if (details.length) head.appendChild(el("span", "ast-detail", " (" + details.join(", ") + ")"));
 
@@ -1122,7 +1130,7 @@ int main() {
       case "tac":      return arr(data.tac).length + " steps";
       case "run": {
         if (data.waitingForInput) return "waiting for input";
-        const count = outputLines(data).length;
+        const count = terminalRows(data).length;
         return count + (count === 1 ? " line" : " lines");
       }
     }

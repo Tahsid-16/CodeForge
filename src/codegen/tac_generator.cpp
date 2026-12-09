@@ -1,4 +1,5 @@
 #include "codegen/tac_generator.h"
+#include "common/printf_format.h"
 #include <sstream>
 
 namespace codeforge {
@@ -250,6 +251,33 @@ void TACGenerator::visit(AssignNode& node) {
 }
 
 void TACGenerator::visit(PrintNode& node) {
+    if (node.isFormatted) {
+        // Like C, every value is computed first; then the format is written piece by
+        // piece: literal text as-is, each conversion with its value
+        std::vector<Operand> values;
+        for (const auto& arg : node.args) {
+            if (arg) {
+                arg->accept(*this);
+                values.push_back(lastExpr_);
+            }
+        }
+        std::vector<FormatPiece> pieces;
+        std::string error;
+        parsePrintfFormat(node.format, pieces, error); // already validated
+        size_t next = 0;
+        for (const auto& piece : pieces) {
+            if (!piece.isConversion) {
+                program_.emit(TACInstruction(TACOp::WRITE, "", piece.text, "", node.line, true, false,
+                                             DataType::STRING));
+            } else if (next < values.size()) {
+                const Operand& value = values[next++];
+                program_.emit(TACInstruction(TACOp::WRITE, "", value.value, piece.text, node.line,
+                                             value.isString, false, value.type));
+            }
+        }
+        return;
+    }
+
     if (node.expression) {
         node.expression->accept(*this);
         program_.emit(TACInstruction(

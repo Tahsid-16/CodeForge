@@ -25,9 +25,9 @@ cat << 'EOF2' > "$TMP_DIR/dangling_else.c"
 int main() {
     if (true)
         if (false)
-            printf("inner-then");
+            printf("inner-then\n");
         else
-            printf("inner-else");
+            printf("inner-else\n");
     return 0;
 }
 EOF2
@@ -114,7 +114,7 @@ assert_fail_contains "A program without main is rejected" \
 cat << 'EOF2' > "$TMP_DIR/void_main.c"
 #include <stdio.h>
 void main(void) {
-    printf("void main");
+    printf("void main\n");
 }
 EOF2
 assert_pass_contains "void main(void) is accepted in C" \
@@ -144,5 +144,18 @@ EOF2
 assert_pass_contains "A cast binds tighter than * and works with unary minus" \
     "$TMP_DIR/cast_precedence.c" --json \
     --expect '"output":["4","5","-3"]'
+
+cat << 'EOF2' > "$TMP_DIR/printf_args.c"
+#include <stdio.h>
+int main(){
+    for(int i =0;i<5;i=i+1){
+        printf("%d\n",i);
+    }
+    return 0;
+}
+EOF2
+assert_pass_contains "printf with a format string and arguments" \
+    "$TMP_DIR/printf_args.c" --json \
+    --expect '"format":"%d\n"' '"args":[{"nodeType":"Identifier"' '"output":["0","1","2","3","4"]'
 
 finish_tests "Parser"

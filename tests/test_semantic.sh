@@ -172,4 +172,15 @@ assert_fail_contains "Java rejects lossy and boolean casts" \
     "Cannot cast 'int' to 'bool' (Java does not convert between boolean and numbers)" \
     "Cannot cast 'bool' to 'int'"
 
+# printf format strings
+assert_fail_contains "printf format must match its values" \
+    tests/invalid/semantic_printf_errors.c --expect \
+    "Line 6: printf format has 2 conversions but 1 value was given." \
+    "Line 7: Value 1 for '%d' must be an int, but it is float; use %f, or write (int) before it." \
+    "Line 8: Value 1 for '%f' must be a float, but it is int; use %d, or write (float) before it." \
+    "Line 9: Value 1 for '%s' must be a string, but it is int." \
+    "Line 10: printf format: '%c' is not supported (CodeForge has no char type)" \
+    "Line 11: printf format: A '%' must be followed by a conversion such as %d" \
+    "Line 12: The first argument of printf must be a format string"
+
 finish_tests "Semantic"

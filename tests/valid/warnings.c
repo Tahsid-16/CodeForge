@@ -10,6 +10,6 @@ int main() {
     } else {
         return 2;
     }
-    printf("unreachable");
+    printf("unreachable\n");
     return 0;
 }
