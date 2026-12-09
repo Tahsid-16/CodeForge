@@ -916,6 +916,7 @@ int main() {
     if (node.name !== undefined) details.push(node.name);
     if (node.varType !== undefined) details.push(node.varType);
     if (node.returnType !== undefined) details.push("returns " + node.returnType);
+    if (node.targetType !== undefined) details.push("to " + node.targetType);
     if (node.className) details.push("class " + node.className);
     if (node.op !== undefined) details.push("'" + node.op + "'");
     if (node.value !== undefined && typeof node.value !== "object") details.push(JSON.stringify(node.value));

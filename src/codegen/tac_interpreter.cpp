@@ -19,6 +19,37 @@ namespace codeforge
         }
     } // namespace
 
+    // (int) truncates toward zero like C; out-of-range floats are clamped to the int range
+    RuntimeValue castValue(const RuntimeValue &val, DataType target)
+    {
+        switch (target)
+        {
+        case DataType::INT:
+        {
+            if (val.type == DataType::FLOAT)
+            {
+                double d = std::trunc(val.floatVal);
+                if (std::isnan(d))
+                    return RuntimeValue::makeInt(0);
+                if (d >= 2147483647.0)
+                    return RuntimeValue::makeInt(2147483647);
+                if (d <= -2147483648.0)
+                    return RuntimeValue::makeInt(-2147483647 - 1);
+                return RuntimeValue::makeInt(static_cast<int>(d));
+            }
+            if (val.type == DataType::BOOL)
+                return RuntimeValue::makeInt(val.boolVal ? 1 : 0);
+            return RuntimeValue::makeInt(val.intVal);
+        }
+        case DataType::FLOAT:
+            return RuntimeValue::makeFloat(val.asDouble());
+        case DataType::BOOL:
+            return RuntimeValue::makeBool(val.asBool());
+        default:
+            return val;
+        }
+    }
+
     // ============================================================================
     // RuntimeValue
     // ============================================================================
@@ -463,6 +494,14 @@ namespace codeforge
             {
                 RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
                 env_[instr.result] = std::move(val);
+                ++pc;
+                break;
+            }
+
+            case TACOp::CAST:
+            {
+                RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
+                env_[instr.result] = castValue(val, instr.resultType);
                 ++pc;
                 break;
             }

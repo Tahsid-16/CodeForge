@@ -113,6 +113,13 @@ void ASTPrinter::visit(UnaryExprNode& node) {
     visitChild(node.operand.get(), "operand", true);
 }
 
+void ASTPrinter::visit(CastNode& node) {
+    writeHeader(std::string(node.isImplicit ? "ImplicitCast(" : "Cast(") +
+                dataTypeToString(node.targetType) + ") : " +
+                dataTypeToString(node.inferredType) + " [line " + std::to_string(node.line) + "]");
+    visitChild(node.operand.get(), "operand", true);
+}
+
 void ASTPrinter::visit(VarDeclNode& node) {
     std::string scopeInfo = node.resolvedScopeId >= 0
                                 ? ", scope#" + std::to_string(node.resolvedScopeId)
@@ -330,6 +337,17 @@ void ASTJsonSerializer::visit(UnaryExprNode& node) {
          << "\"nodeType\":\"UnaryExpr\","
          << "\"line\":" << node.line << ","
          << "\"op\":\"" << escapeJson(operatorToString(node.op)) << "\","
+         << "\"inferredType\":\"" << escapeJson(dataTypeToString(node.inferredType)) << "\","
+         << "\"operand\":";
+    visitOrNull(node.operand.get());
+    out_ << "}";
+}
+
+void ASTJsonSerializer::visit(CastNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"" << (node.isImplicit ? "ImplicitCast" : "Cast") << "\","
+         << "\"line\":" << node.line << ","
+         << "\"targetType\":\"" << escapeJson(dataTypeToString(node.targetType)) << "\","
          << "\"inferredType\":\"" << escapeJson(dataTypeToString(node.inferredType)) << "\","
          << "\"operand\":";
     visitOrNull(node.operand.get());

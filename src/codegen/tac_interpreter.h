@@ -28,6 +28,9 @@ struct RuntimeValue {
     std::string toDisplayString() const;
 };
 
+// Converts a value for a CAST instruction: (int) truncates, (float) widens, (bool) tests != 0
+RuntimeValue castValue(const RuntimeValue& val, DataType target);
+
 class TACInterpreter {
 private:
     size_t maxSteps_;

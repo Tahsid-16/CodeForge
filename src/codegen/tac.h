@@ -24,6 +24,7 @@ enum class TACOp {
     NEG,
     POS,
     NOT,
+    CAST,     // result = (resultType) arg1
 
     // Relational & Equality
     EQ,

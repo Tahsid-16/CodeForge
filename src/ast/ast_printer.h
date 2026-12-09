@@ -34,6 +34,7 @@ public:
     void visit(IdentifierNode& node) override;
     void visit(BinaryExprNode& node) override;
     void visit(UnaryExprNode& node) override;
+    void visit(CastNode& node) override;
     void visit(ScannerCallNode& node) override;
 
     // Statement & root visitors
@@ -72,6 +73,7 @@ public:
     void visit(IdentifierNode& node) override;
     void visit(BinaryExprNode& node) override;
     void visit(UnaryExprNode& node) override;
+    void visit(CastNode& node) override;
     void visit(ScannerCallNode& node) override;
 
     // Statement & root visitors

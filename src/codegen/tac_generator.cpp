@@ -184,6 +184,20 @@ void TACGenerator::visit(UnaryExprNode& node) {
     lastExpr_ = Operand{std::move(temp), false, node.inferredType};
 }
 
+void TACGenerator::visit(CastNode& node) {
+    Operand operand;
+    if (node.operand) {
+        node.operand->accept(*this);
+        operand = lastExpr_;
+    }
+
+    std::string temp = newTemp();
+    program_.emit(TACInstruction(
+        TACOp::CAST, temp, operand.value, "", node.line, operand.isString, false, node.targetType
+    ));
+    lastExpr_ = Operand{std::move(temp), false, node.targetType};
+}
+
 // ============================================================================
 // Statement & Root Visitors
 // ============================================================================

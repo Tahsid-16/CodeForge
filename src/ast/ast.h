@@ -17,6 +17,7 @@ class StringLiteralNode;
 class IdentifierNode;
 class BinaryExprNode;
 class UnaryExprNode;
+class CastNode;
 class VarDeclNode;
 class AssignNode;
 class PrintNode;
@@ -52,6 +53,7 @@ public:
     virtual void visit(IdentifierNode& node) = 0;
     virtual void visit(BinaryExprNode& node) = 0;
     virtual void visit(UnaryExprNode& node) = 0;
+    virtual void visit(CastNode& node) = 0;
     virtual void visit(ScannerCallNode& node) = 0;
 
     // Statements & Root
@@ -182,6 +184,21 @@ public:
 
     UnaryExprNode(Operator oper, ExprNode* expr, int ln = 0)
         : ExprNode(ln), op(oper), operand(expr) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// (int) x   (float) n   -- also inserted by the semantic analyzer for an
+// implicit float -> int conversion in C / C++ (isImplicit = true)
+class CastNode : public ExprNode {
+public:
+    DataType targetType;
+    TypeKeyword rawKeyword;
+    std::unique_ptr<ExprNode> operand;
+    bool isImplicit;
+
+    CastNode(TypeKeyword kw, DataType target, ExprNode* expr, int ln = 0, bool implicitCast = false)
+        : ExprNode(ln), targetType(target), rawKeyword(kw), operand(expr), isImplicit(implicitCast) {}
 
     void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
 };

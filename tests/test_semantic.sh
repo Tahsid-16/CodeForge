@@ -159,4 +159,17 @@ assert_pass_contains "Warnings are listed in the JSON output" \
 assert_output_lacks "Clean demo program has no warnings" \
     examples/demo_c.c --expect "[Warning]"
 
+# Casts and implicit conversions
+assert_pass_contains "Explicit casts and C's implicit float-to-int conversion" \
+    tests/valid/casts.c --json --expect \
+    '"success":true' '"output":["7","7","3.5","true","1","-2"]' \
+    '"nodeType":"Cast"' '"nodeType":"ImplicitCast"' '"op":"CAST"' \
+    "Implicit conversion from 'float' to 'int' in initialization of 'implicit'"
+
+assert_fail_contains "Java rejects lossy and boolean casts" \
+    tests/invalid/semantic_casts.java --expect \
+    "Possible lossy conversion from 'float' to 'int' in initialization of 'lossy'" \
+    "Cannot cast 'int' to 'bool' (Java does not convert between boolean and numbers)" \
+    "Cannot cast 'bool' to 'int'"
+
 finish_tests "Semantic"

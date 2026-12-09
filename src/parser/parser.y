@@ -95,7 +95,7 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %left TOK_LT TOK_GT TOK_LE TOK_GE
 %left TOK_PLUS TOK_MINUS
 %left TOK_MUL TOK_DIV TOK_MOD
-%right TOK_NOT UMINUS UPLUS
+%right TOK_NOT UMINUS UPLUS UCAST
 
 /* Non-Terminal Types */
 %type <prog>  program header_list
@@ -456,6 +456,9 @@ expr
     | TOK_MINUS expr %prec UMINUS { $$ = new codeforge::UnaryExprNode(codeforge::Operator::NEG, $2, line_num); }
     | TOK_PLUS expr  %prec UPLUS  { $$ = new codeforge::UnaryExprNode(codeforge::Operator::POS, $2, line_num); }
     | TOK_LPAREN expr TOK_RPAREN { $$ = $2; }
+    | TOK_LPAREN type_spec TOK_RPAREN expr %prec UCAST {
+        $$ = new codeforge::CastNode($2, keywordToDataType($2), $4, @1.first_line);
+    }
     | TOK_INT_LIT   { $$ = new codeforge::IntLiteralNode($1, line_num); }
     | TOK_FLOAT_LIT { $$ = new codeforge::FloatLiteralNode($1, line_num); }
     | TOK_TRUE      { $$ = new codeforge::BoolLiteralNode($1, line_num); }

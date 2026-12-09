@@ -37,6 +37,11 @@ private:
     // Type system & strict-mode helpers
     static bool isNumeric(DataType type);
     static bool isAssignable(DataType target, DataType source);
+
+    // float -> int: an error in Java; allowed in C / C++ with a warning and an
+    // implicit (int) cast inserted into the tree. Returns false if not convertible.
+    bool convertForAssignment(std::unique_ptr<ExprNode>& expr, DataType target,
+                              const std::string& context, int line, int column);
     static bool isZeroLiteral(const ExprNode* expr);
 
     void validateTypeKeyword(TypeKeyword keyword, int line, int column);
@@ -62,6 +67,7 @@ public:
     void visit(IdentifierNode& node) override;
     void visit(BinaryExprNode& node) override;
     void visit(UnaryExprNode& node) override;
+    void visit(CastNode& node) override;
     void visit(ScannerCallNode& node) override;
 
     // Statement & root visitors

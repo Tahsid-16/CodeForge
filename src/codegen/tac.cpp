@@ -15,6 +15,7 @@ std::string tacOpToString(TACOp op) {
         case TACOp::NEG:      return "NEG";
         case TACOp::POS:      return "POS";
         case TACOp::NOT:      return "NOT";
+        case TACOp::CAST:     return "CAST";
         case TACOp::EQ:       return "EQ";
         case TACOp::NEQ:      return "NEQ";
         case TACOp::LT:       return "LT";
@@ -65,6 +66,7 @@ std::string TACInstruction::toString() const {
         case TACOp::NEG:      return result + " = -" + a1;
         case TACOp::POS:      return result + " = +" + a1;
         case TACOp::NOT:      return result + " = !" + a1;
+        case TACOp::CAST:     return result + " = (" + dataTypeToString(resultType) + ") " + a1;
         case TACOp::EQ:       return result + " = " + a1 + " == " + a2;
         case TACOp::NEQ:      return result + " = " + a1 + " != " + a2;
         case TACOp::LT:       return result + " = " + a1 + " < " + a2;

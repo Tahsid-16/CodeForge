@@ -132,4 +132,17 @@ assert_pass_contains "Java class with static void main" \
     "$TMP_DIR/JavaMain.java" --json \
     --expect '"success":true' '"style":"java-class"' '"className":"JavaMain"' '"output":["java main"]'
 
+cat << 'EOF2' > "$TMP_DIR/cast_precedence.c"
+#include <stdio.h>
+int main() {
+    printf((int) 2.5 * 2);
+    printf((int) (2.5 * 2));
+    printf(-(int) 3.9);
+    return 0;
+}
+EOF2
+assert_pass_contains "A cast binds tighter than * and works with unary minus" \
+    "$TMP_DIR/cast_precedence.c" --json \
+    --expect '"output":["4","5","-3"]'
+
 finish_tests "Parser"

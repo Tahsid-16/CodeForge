@@ -55,6 +55,36 @@ bool SemanticAnalyzer::isAssignable(DataType target, DataType source) {
     return false;
 }
 
+bool SemanticAnalyzer::convertForAssignment(std::unique_ptr<ExprNode>& expr, DataType target,
+                                            const std::string& context, int line, int column) {
+    if (!expr || expr->hasTypeError()) {
+        return true; // already reported
+    }
+    DataType source = expr->inferredType;
+    if (isAssignable(target, source)) {
+        return true;
+    }
+    if (target == DataType::INT && source == DataType::FLOAT) {
+        if (targetLanguage_ == SourceLanguage::JAVA) {
+            errorReporter_.reportSemantic(line,
+                "Possible lossy conversion from 'float' to 'int' in " + context +
+                    "; write an explicit cast '(int)'.",
+                column);
+            return true; // reported here, so the caller adds no second 'type mismatch' error
+        }
+        errorReporter_.reportWarning(line,
+            "Implicit conversion from 'float' to 'int' in " + context +
+                " drops the fractional part; write '(int)' to make it explicit.",
+            column);
+        int exprLine = expr->line;
+        auto* cast = new CastNode(TypeKeyword::KW_INT, DataType::INT, expr.release(), exprLine, true);
+        cast->inferredType = DataType::INT;
+        expr.reset(cast);
+        return true;
+    }
+    return false;
+}
+
 bool SemanticAnalyzer::isZeroLiteral(const ExprNode* expr) {
     if (!expr) {
         return false;
@@ -450,6 +480,49 @@ void SemanticAnalyzer::visit(UnaryExprNode& node) {
     node.inferredType = DataType::ERROR;
 }
 
+void SemanticAnalyzer::visit(CastNode& node) {
+    validateTypeKeyword(node.rawKeyword, node.line, node.column);
+
+    if (!node.operand) {
+        node.inferredType = DataType::ERROR;
+        return;
+    }
+    node.operand->accept(*this);
+    if (node.operand->hasTypeError()) {
+        node.inferredType = DataType::ERROR;
+        return;
+    }
+
+    DataType from = node.operand->inferredType;
+    DataType to = node.targetType;
+    bool fromNumeric = isNumeric(from);
+    bool toNumeric = isNumeric(to);
+    bool allowed = false;
+
+    if (fromNumeric && toNumeric) {
+        allowed = true;                         // (int) 3.7, (float) n
+    } else if (from == to) {
+        allowed = true;                         // (bool) flag
+    } else if ((from == DataType::BOOL && to == DataType::INT) ||
+               (fromNumeric && to == DataType::BOOL)) {
+        allowed = (targetLanguage_ != SourceLanguage::JAVA); // C/C++: true -> 1, 5 -> true
+    }
+
+    if (!allowed) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "Cannot cast '" + dataTypeToString(from) + "' to '" + dataTypeToString(to) + "'" +
+                (targetLanguage_ == SourceLanguage::JAVA && (from == DataType::BOOL || to == DataType::BOOL)
+                     ? " (Java does not convert between boolean and numbers)."
+                     : "."),
+            node.column
+        );
+        node.inferredType = DataType::ERROR;
+        return;
+    }
+    node.inferredType = to;
+}
+
 void SemanticAnalyzer::visit(BinaryExprNode& node) {
     if (!node.left || !node.right) {
         node.inferredType = DataType::ERROR;
@@ -601,8 +674,8 @@ void SemanticAnalyzer::visit(VarDeclNode& node) {
         // Evaluate initializer before declaring so outer-scope shadowing works cleanly
         // and self-referencing undeclared variables are caught.
         node.initializer->accept(*this);
-        if (!node.initializer->hasTypeError() &&
-            !isAssignable(node.varType, node.initializer->inferredType)) {
+        if (!convertForAssignment(node.initializer, node.varType,
+                                  "initialization of '" + node.name + "'", node.line, node.column)) {
             errorReporter_.reportSemantic(
                 node.line,
                 "Type mismatch in initialization of '" + node.name +
@@ -648,8 +721,9 @@ void SemanticAnalyzer::visit(AssignNode& node) {
     node.resolvedScopeId = sym->scopeId;
     sym->isInitialized = true;
 
-    if (node.value && !node.value->hasTypeError() &&
-        !isAssignable(sym->type, node.value->inferredType)) {
+    if (node.value &&
+        !convertForAssignment(node.value, sym->type, "assignment to '" + node.name + "'",
+                              node.line, node.column)) {
         errorReporter_.reportSemantic(
             node.line,
             "Type mismatch in assignment to '" + node.name +
@@ -945,7 +1019,7 @@ void SemanticAnalyzer::visit(ReturnNode& node) {
         );
         return;
     }
-    if (!node.value->hasTypeError() && !isAssignable(DataType::INT, node.value->inferredType)) {
+    if (!convertForAssignment(node.value, DataType::INT, "'return'", node.line, node.column)) {
         errorReporter_.reportSemantic(
             node.line,
             "'main' must return 'int', got '" + dataTypeToString(node.value->inferredType) + "'.",
