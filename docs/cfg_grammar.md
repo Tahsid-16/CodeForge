@@ -4,12 +4,14 @@
 
 CodeForge implements a **convergent front-to-intermediate compiler architecture** for a unified subset of **C, C++, and Java**. Rather than maintaining three separate parsers, CodeForge defines a single, unambiguous Context-Free Grammar $G = (V, \Sigma, R, S)$ where:
 
-* **$V$ (Non-Terminals):** Syntactic constructs (`program`, `stmt_list`, `stmt`, `var_decl`, `assign_stmt`, `if_stmt`, `while_stmt`, `for_stmt`, `print_stmt`, `block`, `expr`, etc.).
-* **$\Sigma$ (Terminals):** Lexical tokens produced by the Flex scanner (`TOK_INT`, `TOK_FLOAT`, `TOK_BOOL`, `TOK_BOOLEAN`, `TOK_ID`, operators, and delimiters).
+* **$V$ (Non-Terminals):** Syntactic constructs (`program`, `header_list`, `header`, `main_function`, `java_main_class`, `block_stmt_list`, `stmt`, `var_decl`, `assign_stmt`, `if_stmt`, `while_stmt`, `for_stmt`, `print_stmt`, `input_stmt`, `return_stmt`, `block`, `expr`, etc.).
+* **$\Sigma$ (Terminals):** Lexical tokens produced by the Flex scanner (`TOK_INT`, `TOK_FLOAT`, `TOK_BOOL`, `TOK_BOOLEAN`, `TOK_MAIN`, `TOK_INCLUDE`, `TOK_ID`, operators, and delimiters).
 * **$R$ (Production Rules):** Grammar derivations that construct a unified Abstract Syntax Tree (`src/ast/ast.h`).
 * **$S$ (Start Symbol):** `program`.
 
-To support **Strict Language Mode** (`--lang=c|cpp|java`), language-specific surface constructs (such as `bool` vs. `boolean` and `printf` vs. `cout <<` vs. `System.out.println`) are parsed into shared AST nodes tagged with `TypeKeyword` and `PrintFlavor` metadata for validation during semantic analysis.
+To support **Strict Language Mode** (`--lang=c|cpp|java`), language-specific surface constructs (such as `bool` vs. `boolean`, `printf` vs. `cout <<` vs. `System.out.println`, `scanf` vs. `cin >>` vs. `Scanner`, and `int main()` vs. a Java `main` class) are parsed into shared AST nodes tagged with `TypeKeyword`, `PrintFlavor`, `InputFlavor` and `MainStyle` metadata for validation during semantic analysis.
+
+`main` is a **keyword** (`TOK_MAIN`) in CodeForge, so the grammar itself requires exactly one `main` function and every statement must be inside it.
 
 ---
 
@@ -18,37 +20,86 @@ To support **Strict Language Mode** (`--lang=c|cpp|java`), language-specific sur
 | Category | Terminal Token | Lexeme / Pattern |
 | :--- | :--- | :--- |
 | **Type Keywords** | `TOK_INT`, `TOK_FLOAT`, `TOK_BOOL`, `TOK_BOOLEAN` | `int`, `float`, `bool`, `boolean` |
-| **Control Keywords** | `TOK_IF`, `TOK_ELSE`, `TOK_WHILE`, `TOK_FOR` | `if`, `else`, `while`, `for` |
+| **Control Keywords** | `TOK_IF`, `TOK_ELSE`, `TOK_WHILE`, `TOK_FOR`, `TOK_RETURN` | `if`, `else`, `while`, `for`, `return` |
+| **Program Keywords** | `TOK_MAIN`, `TOK_VOID`, `TOK_PUBLIC`, `TOK_CLASS`, `TOK_STATIC`, `TOK_STRING_TYPE` | `main`, `void`, `public`, `class`, `static`, `String` |
+| **Header Tokens** | `TOK_INCLUDE`, `TOK_USING`, `TOK_NAMESPACE`, `TOK_IMPORT` | `#include <name>` / `#include "name"` (one token), `using`, `namespace`, `import` |
 | **Output Keywords** | `TOK_PRINT`, `TOK_PRINTF`, `TOK_COUT`, `TOK_STD`, `TOK_SYSTEM`, `TOK_OUT`, `TOK_PRINTLN` | `print`, `printf`, `cout`, `std`, `System`, `out`, `println` |
+| **Input Keywords** | `TOK_SCANF`, `TOK_CIN`, `TOK_SCANNER`, `TOK_NEW` | `scanf`, `cin`, `Scanner`, `new` |
 | **Boolean Literals** | `TOK_TRUE`, `TOK_FALSE` | `true`, `false` |
-| **Literals & IDs** | `TOK_INT_LIT`, `TOK_FLOAT_LIT`, `TOK_ID` | `[0-9]+`, `[0-9]+\.[0-9]+`, `[a-zA-Z_][a-zA-Z0-9_]*` |
+| **Literals & IDs** | `TOK_INT_LIT`, `TOK_FLOAT_LIT`, `TOK_STRING_LIT`, `TOK_ID` | `[0-9]+` (at most 2147483647), `[0-9]+\.[0-9]+`, `"..."`, `[a-zA-Z_][a-zA-Z0-9_]*` |
 | **Arithmetic Ops** | `TOK_PLUS`, `TOK_MINUS`, `TOK_MUL`, `TOK_DIV`, `TOK_MOD` | `+`, `-`, `*`, `/`, `%` |
 | **Relational Ops** | `TOK_LT`, `TOK_GT`, `TOK_LE`, `TOK_GE`, `TOK_EQ`, `TOK_NEQ` | `<`, `>`, `<=`, `>=`, `==`, `!=` |
 | **Logical Ops** | `TOK_AND`, `TOK_OR`, `TOK_NOT` | `&&`, `\|\|`, `!` |
-| **Stream / Scope Ops** | `TOK_SHL`, `TOK_SCOPE`, `TOK_DOT`, `TOK_ASSIGN` | `<<`, `::`, `.`, `=` |
-| **Delimiters** | `TOK_LPAREN`, `TOK_RPAREN`, `TOK_LBRACE`, `TOK_RBRACE`, `TOK_SEMI`, `TOK_COMMA` | `(`, `)`, `{`, `}`, `;`, `,` |
+| **Stream / Scope Ops** | `TOK_SHL`, `TOK_SHR`, `TOK_SCOPE`, `TOK_DOT`, `TOK_ASSIGN`, `TOK_AMP` | `<<`, `>>`, `::`, `.`, `=`, `&` |
+| **Delimiters** | `TOK_LPAREN`, `TOK_RPAREN`, `TOK_LBRACE`, `TOK_RBRACE`, `TOK_LBRACKET`, `TOK_RBRACKET`, `TOK_SEMI`, `TOK_COMMA` | `(`, `)`, `{`, `}`, `[`, `]`, `;`, `,` |
+
+Any other preprocessor line (for example `#define`) is a lexical error: only `#include` is supported.
 
 ---
 
 ## 3. Formal BNF / EBNF Productions ($R$)
 
-### 3.1 Program & Statement Structure
+### 3.1 Program, Headers & `main`
+A program is its header lines followed by exactly one `main` function.
+
 ```bnf
-<program>       ::= <stmt_list>
+<program>         ::= <header_list> <main_function>
 
-<stmt_list>     ::= <stmt_list> <stmt>
-                  | ε
+<header_list>     ::= <header_list> <header>
+                    | ε
 
-<stmt>          ::= <var_decl>
-                  | <assign_stmt>
-                  | <print_stmt>
-                  | <if_stmt>
-                  | <while_stmt>
-                  | <for_stmt>
-                  | <block>
-                  | TOK_SEMI
+<header>          ::= TOK_INCLUDE
+                    | TOK_USING TOK_NAMESPACE TOK_STD TOK_SEMI
+                    | TOK_IMPORT <qualified_name> TOK_SEMI
 
-<block>         ::= TOK_LBRACE <stmt_list> TOK_RBRACE
+<qualified_name>  ::= TOK_ID
+                    | <qualified_name> TOK_DOT TOK_ID
+                    | <qualified_name> TOK_DOT TOK_SCANNER
+                    | <qualified_name> TOK_DOT TOK_MUL
+
+<main_function>   ::= TOK_INT TOK_MAIN TOK_LPAREN <main_params> TOK_RPAREN <block>
+                    | TOK_VOID TOK_MAIN TOK_LPAREN <main_params> TOK_RPAREN <block>
+                    | <java_main_class>
+
+<main_params>     ::= TOK_VOID
+                    | ε
+
+<java_main_class> ::= <class_modifier> TOK_CLASS TOK_ID TOK_LBRACE
+                          TOK_PUBLIC TOK_STATIC TOK_VOID TOK_MAIN
+                          TOK_LPAREN <java_main_param> TOK_RPAREN <block>
+                      TOK_RBRACE
+
+<class_modifier>  ::= TOK_PUBLIC
+                    | ε
+
+<java_main_param> ::= TOK_STRING_TYPE TOK_LBRACKET TOK_RBRACKET TOK_ID
+                    | TOK_STRING_TYPE TOK_ID TOK_LBRACKET TOK_RBRACKET
+```
+
+Which header goes with which language, and whether `void main` is allowed, is checked by the semantic analyzer (for example, `printf` needs `<stdio.h>` and C++ requires `int main`).
+
+### 3.1.1 Statements & Blocks
+```bnf
+<block>           ::= TOK_LBRACE <block_stmt_list> TOK_RBRACE
+
+<block_stmt_list> ::= <block_stmt_list> <stmt>
+                    | ε
+
+<stmt>            ::= <var_decl>
+                    | <assign_stmt>
+                    | <print_stmt>
+                    | <input_stmt>
+                    | <scanner_decl>
+                    | <scanner_call> TOK_SEMI
+                    | <if_stmt>
+                    | <while_stmt>
+                    | <for_stmt>
+                    | <return_stmt>
+                    | <block>
+                    | TOK_SEMI
+
+<return_stmt>     ::= TOK_RETURN <expr> TOK_SEMI
+                    | TOK_RETURN TOK_SEMI
 ```
 
 ### 3.2 Variable Declarations & Assignments
@@ -101,6 +152,27 @@ All four language output idioms converge into a single `PrintNode` carrying its 
                   | TOK_SYSTEM TOK_DOT TOK_OUT TOK_DOT TOK_PRINTLN TOK_LPAREN <expr> TOK_RPAREN TOK_SEMI
 ```
 
+### 3.4.1 User Input
+`scanf`, `cin >>` and Java's `Scanner` converge into `InputNode` (statements) and `ScannerCallNode` (an expression such as `sc.nextInt()`). A `scanf` target without `&` is still parsed so the semantic analyzer can explain the mistake.
+
+```bnf
+<input_stmt>    ::= TOK_SCANF TOK_LPAREN TOK_STRING_LIT <scanf_args> TOK_RPAREN TOK_SEMI
+                  | TOK_CIN <cin_targets> TOK_SEMI
+                  | TOK_STD TOK_SCOPE TOK_CIN <cin_targets> TOK_SEMI
+
+<scanf_args>    ::= <scanf_args> TOK_COMMA TOK_AMP TOK_ID
+                  | <scanf_args> TOK_COMMA TOK_ID
+                  | ε
+
+<cin_targets>   ::= <cin_targets> TOK_SHR TOK_ID
+                  | TOK_SHR TOK_ID
+
+<scanner_decl>  ::= TOK_SCANNER TOK_ID TOK_ASSIGN TOK_NEW TOK_SCANNER
+                    TOK_LPAREN TOK_SYSTEM TOK_DOT TOK_ID TOK_RPAREN TOK_SEMI
+
+<scanner_call>  ::= TOK_ID TOK_DOT TOK_ID TOK_LPAREN TOK_RPAREN
+```
+
 ### 3.5 Expressions
 In the formal grammar, expressions are stratified by precedence (or written flat in Bison with explicit `%left` / `%right` precedence declarations):
 
@@ -122,12 +194,17 @@ In the formal grammar, expressions are stratified by precedence (or written flat
                   | TOK_MINUS <expr>              %prec UMINUS
                   | TOK_PLUS <expr>               %prec UPLUS
                   | TOK_LPAREN <expr> TOK_RPAREN
+                  | TOK_LPAREN <type_spec> TOK_RPAREN <expr>   %prec UCAST
                   | TOK_INT_LIT
                   | TOK_FLOAT_LIT
+                  | TOK_STRING_LIT
                   | TOK_TRUE
                   | TOK_FALSE
                   | TOK_ID
+                  | <scanner_call>
 ```
+
+`&&` and `||` are evaluated with **short-circuit** semantics: the TAC generator emits a conditional jump so the right operand only runs when it is needed.
 
 ---
 
@@ -143,7 +220,7 @@ Operators are ordered from **lowest precedence (Level 1)** to **highest preceden
 | **4** | `<`, `>`, `<=`, `>=` | Relational | Left-to-right | `%left TOK_LT TOK_GT TOK_LE TOK_GE` |
 | **5** | `+`, `-` | Additive | Left-to-right | `%left TOK_PLUS TOK_MINUS` |
 | **6** | `*`, `/`, `%` | Multiplicative | Left-to-right | `%left TOK_MUL TOK_DIV TOK_MOD` |
-| **7** | `!`, unary `-`, unary `+` | Unary Prefix | Right-to-left | `%right TOK_NOT UMINUS UPLUS` |
+| **7** | `!`, unary `-`, unary `+`, cast `(type)` | Unary Prefix | Right-to-left | `%right TOK_NOT UMINUS UPLUS UCAST` |
 | **8 (Highest)** | `( ... )` | Grouping | Non-associative | Handled by primary rule |
 
 ---
@@ -188,7 +265,10 @@ Because `TOK_ELSE` has higher precedence than `LOWER_THAN_ELSE`, Bison always **
 
 | Production Rule | Instantiated AST Class (`src/ast/ast.h`) | Metadata / Fields Populated |
 | :--- | :--- | :--- |
-| `<program>` | `ProgramNode` | `statements` vector |
+| `<program>` | `ProgramNode` | `includes` vector, `mainFunction` |
+| `<header>` | `IncludeNode` | `kind` (`INCLUDE`, `USING_NAMESPACE`, `IMPORT`), `name`, `systemHeader` |
+| `<main_function>` | `MainFunctionNode` | `returnType`, `style` (`C_STYLE`, `JAVA_CLASS`), `className`, `body` |
+| `<return_stmt>` | `ReturnNode` | `value` (nullable) |
 | `<block>` | `BlockNode` | `statements` vector, `line` |
 | `<var_decl>` | `VarDeclNode` | `varType`, `rawKeyword` (`KW_BOOL` vs `KW_BOOLEAN`), `name`, `initializer` |
 | `<assign_stmt>` | `AssignNode` | `name`, `value` |
@@ -198,4 +278,8 @@ Because `TOK_ELSE` has higher precedence than `LOWER_THAN_ELSE`, Bison always **
 | `<print_stmt>` | `PrintNode` | `expression`, `flavor` (`GENERIC_PRINT`, `C_PRINTF`, `CPP_COUT`, `JAVA_SYSOUT`) |
 | `<expr>` (binary) | `BinaryExprNode` | `op` (`Operator`), `left`, `right` |
 | `<expr>` (unary) | `UnaryExprNode` | `op` (`Operator::NOT`, `NEG`, `POS`), `operand` |
+| `<expr>` (cast) | `CastNode` | `targetType`, `operand`, `isImplicit` (set when the semantic analyzer inserts an implicit `float` → `int` cast) |
+| `<input_stmt>` | `InputNode` | `flavor` (`C_SCANF`, `CPP_CIN`), `format`, `targets` (name, has `&`, line) |
+| `<scanner_decl>` | `ScannerDeclNode` | `name`, `source` (`System.in`) |
+| `<scanner_call>` | `ScannerCallNode` / `ExprStmtNode` | `scannerName`, `method` (`nextInt`, `nextFloat`, `nextBoolean`, `close`) |
 | Literals / ID | `IntLiteralNode`, `FloatLiteralNode`, `BoolLiteralNode`, `IdentifierNode` | `value` / `name`, `line` |
