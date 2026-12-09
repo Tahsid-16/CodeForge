@@ -1,2 +1,5 @@
-boolean flag = true;
-cout << flag;
+int main() {
+    boolean flag = true;
+    cout << flag;
+    return 0;
+}

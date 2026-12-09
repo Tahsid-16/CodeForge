@@ -1,2 +1,5 @@
-bool ok = true;
-System.out.println(ok);
+int main() {
+    bool ok = true;
+    System.out.println(ok);
+    return 0;
+}

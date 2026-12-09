@@ -77,6 +77,12 @@ enum class Operator {
     POS         // + (Unary plus)
 };
 
+// How the program's entry point was written
+enum class MainStyle {
+    C_STYLE,    // int main() { ... }  /  void main() { ... }   (C, C++)
+    JAVA_CLASS  // public class Name { public static void main(String[] args) { ... } }
+};
+
 // Records which surface syntax produced a PrintNode (for AST visualization)
 enum class PrintFlavor {
     GENERIC_PRINT, // print(x);

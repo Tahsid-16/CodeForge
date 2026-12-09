@@ -1,14 +1,17 @@
 // CodeForge: C++ Demo
-int score = 85;
-bool passed = false;
+int main() {
+    int score = 85;
+    bool passed = false;
 
-if (score >= 50) {
-    passed = true;
-    
-    // Nested scope block
-    int bonus = 10;
-    score = score + bonus;
-    cout << score;
+    if (score >= 50) {
+        passed = true;
+
+        // Nested scope block
+        int bonus = 10;
+        score = score + bonus;
+        cout << score;
+    }
+
+    cout << passed;
+    return 0;
 }
-
-cout << passed;

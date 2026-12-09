@@ -505,11 +505,81 @@ void SemanticAnalyzer::visit(ForNode& node) {
     symbolTable_.exitScope();
 }
 
-void SemanticAnalyzer::visit(ProgramNode& node) {
-    for (const auto& stmt : node.statements) {
-        if (stmt) {
-            stmt->accept(*this);
+void SemanticAnalyzer::visit(ReturnNode& node) {
+    if (node.value) {
+        node.value->accept(*this);
+    }
+
+    if (mainReturnType_ == DataType::VOID) {
+        if (node.value) {
+            errorReporter_.reportSemantic(
+                node.line,
+                "'main' is declared 'void', so 'return' cannot return a value.",
+                node.column
+            );
         }
+        return;
+    }
+
+    // int main
+    if (!node.value) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "'int main' must return an int value (for example 'return 0;').",
+            node.column
+        );
+        return;
+    }
+    if (!node.value->hasTypeError() && !isAssignable(DataType::INT, node.value->inferredType)) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "'main' must return 'int', got '" + dataTypeToString(node.value->inferredType) + "'.",
+            node.column
+        );
+    }
+}
+
+void SemanticAnalyzer::visit(MainFunctionNode& node) {
+    // Strict mode: each language has its own way of writing the entry point
+    bool javaStyle = (node.style == MainStyle::JAVA_CLASS);
+    if (targetLanguage_ == SourceLanguage::JAVA && !javaStyle) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "Strict Java mode error: Java needs 'public class Name { public static void main(String[] args) { ... } }'.",
+            node.column
+        );
+    } else if ((targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::CPP) && javaStyle) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "Strict " + sourceLanguageToString(targetLanguage_) +
+                " mode error: 'class ... static void main' is Java syntax; use 'int main() { ... }'.",
+            node.column
+        );
+    } else if (targetLanguage_ == SourceLanguage::CPP && node.returnType == DataType::VOID) {
+        errorReporter_.reportSemantic(
+            node.line,
+            "Strict C++ mode error: 'main' must return 'int' in C++; use 'int main()'.",
+            node.column
+        );
+    }
+
+    mainReturnType_ = node.returnType;
+
+    // The body of main is the program's outermost local scope
+    if (node.body) {
+        node.body->scopeId = symbolTable_.enterScope("main");
+        for (const auto& stmt : node.body->statements) {
+            if (stmt) {
+                stmt->accept(*this);
+            }
+        }
+        symbolTable_.exitScope();
+    }
+}
+
+void SemanticAnalyzer::visit(ProgramNode& node) {
+    if (node.mainFunction) {
+        node.mainFunction->accept(*this);
     }
 }
 

@@ -121,6 +121,7 @@ namespace codeforge
         outputs_.clear();
         hasRuntimeError_ = false;
         runtimeError_.clear();
+        exitCode_ = 0;
     }
 
     void TACInterpreter::setRuntimeError(int line, const std::string &message)
@@ -446,6 +447,16 @@ namespace codeforge
                 break;
             }
 
+            case TACOp::RETURN:
+            {
+                // Leaving main ends the program; its value becomes the exit code
+                if (!instr.arg1.empty())
+                {
+                    exitCode_ = resolveOperand(instr.arg1, instr.arg1IsString).intVal;
+                }
+                return true;
+            }
+
             case TACOp::PRINT:
             {
                 RuntimeValue val = resolveOperand(instr.arg1, instr.arg1IsString);
@@ -474,6 +485,11 @@ namespace codeforge
         return runtimeError_;
     }
 
+    int TACInterpreter::getExitCode() const
+    {
+        return exitCode_;
+    }
+
     size_t TACInterpreter::getStepsExecuted() const
     {
         return stepsExecuted_;
@@ -485,7 +501,6 @@ namespace codeforge
         if (outputs_.empty() && !hasRuntimeError_)
         {
             os << "(no output)\n";
-            return;
         }
 
         for (const auto &line : outputs_)
@@ -496,6 +511,10 @@ namespace codeforge
         if (hasRuntimeError_)
         {
             os << "[" << runtimeError_ << "]\n";
+        }
+        else
+        {
+            os << "[Program exited with code " << exitCode_ << "]\n";
         }
     }
 

@@ -176,11 +176,24 @@ void ASTPrinter::visit(ForNode& node) {
     visitChild(node.body.get(), "body", true);
 }
 
+void ASTPrinter::visit(ReturnNode& node) {
+    writeHeader("Return [line " + std::to_string(node.line) + "]");
+    if (node.value) {
+        visitChild(node.value.get(), "value", true);
+    }
+}
+
+void ASTPrinter::visit(MainFunctionNode& node) {
+    std::string header = node.style == MainStyle::JAVA_CLASS
+                             ? "MainFunction(class " + node.className + ", static void main)"
+                             : "MainFunction(" + dataTypeToString(node.returnType) + " main)";
+    writeHeader(header + " [line " + std::to_string(node.line) + "]");
+    visitChild(node.body.get(), "body", true);
+}
+
 void ASTPrinter::visit(ProgramNode& node) {
     writeHeader("Program [line " + std::to_string(node.line) + "]");
-    for (size_t i = 0; i < node.statements.size(); ++i) {
-        visitChild(node.statements[i].get(), "", i + 1 == node.statements.size());
-    }
+    visitChild(node.mainFunction.get(), "main", true);
 }
 
 // ============================================================================
@@ -360,18 +373,35 @@ void ASTJsonSerializer::visit(ForNode& node) {
     out_ << "}";
 }
 
+void ASTJsonSerializer::visit(ReturnNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"Return\","
+         << "\"line\":" << node.line << ","
+         << "\"value\":";
+    visitOrNull(node.value.get());
+    out_ << "}";
+}
+
+void ASTJsonSerializer::visit(MainFunctionNode& node) {
+    out_ << "{"
+         << "\"nodeType\":\"MainFunction\","
+         << "\"line\":" << node.line << ","
+         << "\"name\":\"main\","
+         << "\"returnType\":\"" << escapeJson(dataTypeToString(node.returnType)) << "\","
+         << "\"style\":\"" << (node.style == MainStyle::JAVA_CLASS ? "java-class" : "c-style") << "\","
+         << "\"className\":\"" << escapeJson(node.className) << "\","
+         << "\"body\":";
+    visitOrNull(node.body.get());
+    out_ << "}";
+}
+
 void ASTJsonSerializer::visit(ProgramNode& node) {
     out_ << "{"
          << "\"nodeType\":\"Program\","
          << "\"line\":" << node.line << ","
-         << "\"statements\":[";
-    for (size_t i = 0; i < node.statements.size(); ++i) {
-        if (i > 0) {
-            out_ << ",";
-        }
-        visitOrNull(node.statements[i].get());
-    }
-    out_ << "]}";
+         << "\"mainFunction\":";
+    visitOrNull(node.mainFunction.get());
+    out_ << "}";
 }
 
 } // namespace codeforge

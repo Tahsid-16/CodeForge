@@ -39,7 +39,8 @@ enum class TACOp {
     GOTO,
     IF_FALSE,
     IF_TRUE,
-    PRINT
+    PRINT,
+    RETURN    // return from main: ends the program with an exit code
 };
 
 std::string tacOpToString(TACOp op);

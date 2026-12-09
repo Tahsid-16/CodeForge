@@ -110,6 +110,15 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
 "bool"                  { return recordToken("TOK_BOOL", TOK_BOOL); }
 "boolean"               { return recordToken("TOK_BOOLEAN", TOK_BOOLEAN); }
 
+    /* Program Structure Keywords ('main' is a reserved keyword in CodeForge) */
+"main"                  { yylval.ival = line_num; return recordToken("TOK_MAIN", TOK_MAIN); }
+"void"                  { return recordToken("TOK_VOID", TOK_VOID); }
+"return"                { yylval.ival = line_num; return recordToken("TOK_RETURN", TOK_RETURN); }
+"public"                { return recordToken("TOK_PUBLIC", TOK_PUBLIC); }
+"class"                 { return recordToken("TOK_CLASS", TOK_CLASS); }
+"static"                { return recordToken("TOK_STATIC", TOK_STATIC); }
+"String"                { return recordToken("TOK_STRING_TYPE", TOK_STRING_TYPE); }
+
     /* Control-Flow Keywords */
 "if"                    { return recordToken("TOK_IF", TOK_IF); }
 "else"                  { return recordToken("TOK_ELSE", TOK_ELSE); }
@@ -153,6 +162,8 @@ UNTERM_STR  \"([^\"\\\r\n]|\\[^\r\n])*\\?
 
     /* Delimiters & Punctuation */
 "("                     { return recordToken("TOK_LPAREN", TOK_LPAREN); }
+"["                     { return recordToken("TOK_LBRACKET", TOK_LBRACKET); }
+"]"                     { return recordToken("TOK_RBRACKET", TOK_RBRACKET); }
 ")"                     { return recordToken("TOK_RPAREN", TOK_RPAREN); }
 "{"                     { return recordToken("TOK_LBRACE", TOK_LBRACE); }
 "}"                     { return recordToken("TOK_RBRACE", TOK_RBRACE); }

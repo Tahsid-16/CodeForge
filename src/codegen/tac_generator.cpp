@@ -347,11 +347,28 @@ void TACGenerator::visit(ForNode& node) {
     program_.emit(TACInstruction(TACOp::LABEL, endLabel, "", "", node.line));
 }
 
+void TACGenerator::visit(ReturnNode& node) {
+    if (node.value) {
+        node.value->accept(*this);
+        program_.emit(TACInstruction(
+            TACOp::RETURN, "", lastExpr_.value, "", node.line, lastExpr_.isString, false, DataType::INT
+        ));
+    } else {
+        program_.emit(TACInstruction(TACOp::RETURN, "", "", "", node.line));
+    }
+}
+
+void TACGenerator::visit(MainFunctionNode& node) {
+    // Entry label marks where execution starts
+    program_.emit(TACInstruction(TACOp::LABEL, "main", "", "", node.line));
+    if (node.body) {
+        node.body->accept(*this);
+    }
+}
+
 void TACGenerator::visit(ProgramNode& node) {
-    for (const auto& stmt : node.statements) {
-        if (stmt) {
-            stmt->accept(*this);
-        }
+    if (node.mainFunction) {
+        node.mainFunction->accept(*this);
     }
 }
 

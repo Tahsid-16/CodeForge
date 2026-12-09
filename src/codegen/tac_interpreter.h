@@ -35,6 +35,7 @@ private:
     std::unordered_map<std::string, RuntimeValue> env_;
     std::vector<std::string> outputs_;
     bool hasRuntimeError_ = false;
+    int exitCode_ = 0;
     std::string runtimeError_;
 
     RuntimeValue resolveOperand(const std::string& operand, bool isString) const;
@@ -51,6 +52,7 @@ public:
     bool hasRuntimeError() const;
     const std::string& getRuntimeError() const;
     size_t getStepsExecuted() const;
+    int getExitCode() const;
 
     // CLI & --json formatters
     void printOutputToTerminal(std::ostream& os = std::cout) const;

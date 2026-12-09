@@ -12,18 +12,21 @@
       lang: "cpp",
       code:
 `// CodeForge C++ Demo: Scoping & Conditionals
-int score = 85;
-bool passed = false;
+int main() {
+    int score = 85;
+    bool passed = false;
 
-if (score >= 50) {
-    passed = true;
-    int bonus = 10;
-    score = score + bonus;
-    cout << "Final Score:";
-    cout << score;
+    if (score >= 50) {
+        passed = true;
+        int bonus = 10;
+        score = score + bonus;
+        cout << "Final Score:";
+        cout << score;
+    }
+
+    cout << passed;
+    return 0;
 }
-
-cout << passed;
 `
     },
     c_demo: {
@@ -32,21 +35,23 @@ cout << passed;
       lang: "c",
       code:
 `// CodeForge C Demo: While Loop & Branching
-int base = 10;
-float rate = 2.5;
-int iterations = 4;
-int counter = 0;
+int main() {
+    int base = 10;
+    int iterations = 4;
+    int counter = 0;
 
-while (counter < iterations) {
-    base = base + 5;
-    counter = counter + 1;
-}
+    while (counter < iterations) {
+        base = base + 5;
+        counter = counter + 1;
+    }
 
-if (base > 20) {
-    printf("Result exceeded threshold:");
-    printf(base);
-} else {
-    printf(counter);
+    if (base > 20) {
+        printf("Result exceeded threshold:");
+        printf(base);
+    } else {
+        printf(counter);
+    }
+    return 0;
 }
 `
     },
@@ -56,18 +61,22 @@ if (base > 20) {
       lang: "java",
       code:
 `// CodeForge Java Demo: For Loop & Float Widening
-int sum = 0;
-for (int i = 1; i <= 5; i = i + 1) {
-    sum = sum + i;
+public class Main {
+    public static void main(String[] args) {
+        int sum = 0;
+        for (int i = 1; i <= 5; i = i + 1) {
+            sum = sum + i;
+        }
+
+        float avg = sum / 2.0;
+        boolean ok = !(sum < 10);
+
+        System.out.println("Sum & Average:");
+        System.out.println(sum);
+        System.out.println(avg);
+        System.out.println(ok);
+    }
 }
-
-float avg = sum / 2.0;
-boolean ok = !(sum < 10);
-
-System.out.println("Sum & Average:");
-System.out.println(sum);
-System.out.println(avg);
-System.out.println(ok);
 `
     },
     strings_shadow: {
@@ -76,18 +85,21 @@ System.out.println(ok);
       lang: "c",
       code:
 `// Lexical Shadowing & String Literals
-int x = 10;
-printf("Outer before block:");
-printf(x);
-
-{
-    int x = 99;
-    printf("Inner shadowed x:");
+int main() {
+    int x = 10;
+    printf("Outer before block:");
     printf(x);
-}
 
-printf("Outer after block:");
-printf(x);
+    {
+        int x = 99;
+        printf("Inner shadowed x:");
+        printf(x);
+    }
+
+    printf("Outer after block:");
+    printf(x);
+    return 0;
+}
 `
     },
     error_demo: {
@@ -96,10 +108,13 @@ printf(x);
       lang: "c",
       code:
 `// Strict C Mode & Semantic Type Error Demo
-int whole = "not_an_int";
-boolean wrongKeyword = true;
-if ("not_a_bool") {
-    cout << whole;
+int main() {
+    int whole = "not_an_int";
+    boolean wrongKeyword = true;
+    if ("not_a_bool") {
+        cout << whole;
+    }
+    return 0;
 }
 `
     },
@@ -109,11 +124,14 @@ if ("not_a_bool") {
       lang: "c",
       code:
 `// Runtime Infinite-Loop Step Cap Demo
-int i = 0;
-while (i < 5) {
-    i = 0;
+int main() {
+    int i = 0;
+    while (i < 5) {
+        i = 0;
+    }
+    printf(i);
+    return 0;
 }
-printf(i);
 `
     }
   };
@@ -141,7 +159,7 @@ printf(i);
     output:  { title: "Program output",      hint: "What the program printed when it ran." },
   };
 
-  const KEYWORDS = new Set(["if", "else", "while", "for", "do", "return", "break", "continue", "true", "false", "null",
+  const KEYWORDS = new Set(["main", "if", "else", "while", "for", "do", "return", "break", "continue", "true", "false", "null",
     "class", "public", "private", "static", "final", "const", "new", "using", "namespace", "include", "switch", "case", "default"]);
   const TYPES = new Set(["int", "float", "double", "char", "bool", "boolean", "void", "long", "short", "string", "String", "auto"]);
   const BUILTINS = new Set(["cout", "cin", "endl", "printf", "scanf", "println", "print", "System", "out", "std"]);
@@ -747,6 +765,10 @@ printf(i);
     }
     pane.appendChild(sheet);
 
+    if (!runtimeError && errors.length === 0 && typeof data.exitCode === "number") {
+      pane.appendChild(el("div", "out-end", "Program exited with code " + data.exitCode));
+    }
+
     if (runtimeError) {
       const a = el("div", "alert");
       a.appendChild(el("b", "", "Stopped at run time"));
@@ -808,7 +830,7 @@ printf(i);
   }
 
   /* ---- AST ---- */
-  const AST_KEYS = ["init", "condition", "update", "thenBranch", "elseBranch", "body", "initializer", "value", "expression", "left", "right", "operand"];
+  const AST_KEYS = ["mainFunction", "init", "condition", "update", "thenBranch", "elseBranch", "body", "initializer", "value", "expression", "left", "right", "operand"];
 
   function astChildren(node) {
     const out = [];
@@ -844,6 +866,8 @@ printf(i);
     const details = [];
     if (node.name !== undefined) details.push(node.name);
     if (node.varType !== undefined) details.push(node.varType);
+    if (node.returnType !== undefined) details.push("returns " + node.returnType);
+    if (node.className) details.push("class " + node.className);
     if (node.op !== undefined) details.push("'" + node.op + "'");
     if (node.value !== undefined && typeof node.value !== "object") details.push(JSON.stringify(node.value));
     if (node.flavor !== undefined) details.push(node.flavor);

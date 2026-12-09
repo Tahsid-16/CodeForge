@@ -43,6 +43,8 @@ public:
     void visit(IfNode& node) override;
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
+    void visit(ReturnNode& node) override;
+    void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;
 };
 
@@ -74,6 +76,8 @@ public:
     void visit(IfNode& node) override;
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
+    void visit(ReturnNode& node) override;
+    void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;
 };
 

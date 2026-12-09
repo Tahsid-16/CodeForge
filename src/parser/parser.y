@@ -53,11 +53,12 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
     codeforge::ExprNode* expr;
     codeforge::StmtNode* stmt;
     codeforge::BlockNode* block;
+    codeforge::MainFunctionNode* mainfn;
     codeforge::ProgramNode* prog;
 }
 
 /* Free discarded heap-allocated semantic values during panic-mode error recovery */
-%destructor { delete $$; } <sval> <expr> <stmt> <block>
+%destructor { delete $$; } <sval> <expr> <stmt> <block> <mainfn>
 
 /* Terminal Token Declarations (1-to-1 match with src/lexer/lexer.l) */
 %token TOK_INT TOK_FLOAT TOK_BOOL TOK_BOOLEAN
@@ -68,6 +69,9 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %token TOK_PLUS TOK_MINUS TOK_MUL TOK_DIV TOK_MOD
 %token TOK_LT TOK_GT TOK_NOT TOK_ASSIGN TOK_DOT
 %token TOK_LPAREN TOK_RPAREN TOK_LBRACE TOK_RBRACE TOK_SEMI TOK_COMMA
+%token TOK_LBRACKET TOK_RBRACKET
+%token TOK_VOID TOK_PUBLIC TOK_CLASS TOK_STATIC TOK_STRING_TYPE
+%token <ival> TOK_MAIN TOK_RETURN
 %token <ival> TOK_INT_LIT
 %token <dval> TOK_FLOAT_LIT
 %token <sval> TOK_STRING_LIT
@@ -86,9 +90,10 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 %right TOK_NOT UMINUS UPLUS
 
 /* Non-Terminal Types */
-%type <prog>  program stmt_list
+%type <prog>  program
+%type <mainfn> main_function java_main_class
 %type <kw>    type_spec
-%type <stmt>  stmt var_decl var_decl_core assign_stmt assign_core
+%type <stmt>  stmt var_decl var_decl_core assign_stmt assign_core return_stmt
 %type <stmt>  if_stmt while_stmt for_stmt for_init for_update print_stmt
 %type <block> block block_stmt_list
 %type <expr>  expr for_cond
@@ -97,23 +102,56 @@ static codeforge::DataType keywordToDataType(codeforge::TypeKeyword kw) {
 
 %%
 
+/* Every program is exactly one 'main' entry point ('main' is a keyword) */
 program
-    : stmt_list {
-        g_ast_root = $1;
-        $$ = $1;
+    : main_function {
+        $$ = new codeforge::ProgramNode($1, 1);
+        g_ast_root = $$;
     }
     ;
 
-stmt_list
-    : stmt_list stmt {
-        if ($2) {
-            $1->addStatement($2);
-        }
-        $$ = $1;
+main_function
+    : TOK_INT TOK_MAIN TOK_LPAREN main_params TOK_RPAREN block {
+        $$ = new codeforge::MainFunctionNode(
+            codeforge::DataType::INT, codeforge::MainStyle::C_STYLE, $6, $2
+        );
     }
-    | /* empty */ {
-        $$ = new codeforge::ProgramNode(1);
+    | TOK_VOID TOK_MAIN TOK_LPAREN main_params TOK_RPAREN block {
+        $$ = new codeforge::MainFunctionNode(
+            codeforge::DataType::VOID, codeforge::MainStyle::C_STYLE, $6, $2
+        );
     }
+    | java_main_class { $$ = $1; }
+    ;
+
+/* int main()  or  int main(void) */
+main_params
+    : /* empty */
+    | TOK_VOID
+    ;
+
+/* [public] class Name { public static void main(String[] args) { ... } } */
+java_main_class
+    : class_modifier TOK_CLASS TOK_ID TOK_LBRACE
+          TOK_PUBLIC TOK_STATIC TOK_VOID TOK_MAIN TOK_LPAREN java_main_param TOK_RPAREN block
+      TOK_RBRACE {
+        std::string className = *$3;
+        delete $3;
+        $$ = new codeforge::MainFunctionNode(
+            codeforge::DataType::VOID, codeforge::MainStyle::JAVA_CLASS, $12, $8, std::move(className)
+        );
+    }
+    ;
+
+class_modifier
+    : TOK_PUBLIC
+    | /* empty */
+    ;
+
+/* String[] args  or  String args[] */
+java_main_param
+    : TOK_STRING_TYPE TOK_LBRACKET TOK_RBRACKET TOK_ID { delete $4; }
+    | TOK_STRING_TYPE TOK_ID TOK_LBRACKET TOK_RBRACKET { delete $2; }
     ;
 
 block
@@ -146,6 +184,7 @@ stmt
     | if_stmt     { $$ = $1; }
     | while_stmt  { $$ = $1; }
     | for_stmt    { $$ = $1; }
+    | return_stmt { $$ = $1; }
     | block       { $$ = $1; }
     | TOK_SEMI    { $$ = nullptr; }
     | error TOK_SEMI {
@@ -232,6 +271,15 @@ for_update
     | /* empty */   { $$ = nullptr; }
     ;
 
+return_stmt
+    : TOK_RETURN expr TOK_SEMI {
+        $$ = new codeforge::ReturnNode($2, $1);
+    }
+    | TOK_RETURN TOK_SEMI {
+        $$ = new codeforge::ReturnNode(nullptr, $1);
+    }
+    ;
+
 print_stmt
     : TOK_PRINT TOK_LPAREN expr TOK_RPAREN TOK_SEMI {
         $$ = new codeforge::PrintNode($3, codeforge::PrintFlavor::GENERIC_PRINT, line_num);
@@ -303,6 +351,10 @@ static std::string friendlySyntaxMessage(std::string msg) {
         {"TOK_LT", "'<'"}, {"TOK_GT", "'>'"}, {"TOK_NOT", "'!'"}, {"TOK_ASSIGN", "'='"}, {"TOK_DOT", "'.'"},
         {"TOK_LPAREN", "'('"}, {"TOK_RPAREN", "')'"}, {"TOK_LBRACE", "'{'"}, {"TOK_RBRACE", "'}'"},
         {"TOK_SEMI", "';'"}, {"TOK_COMMA", "','"},
+        {"TOK_LBRACKET", "'['"}, {"TOK_RBRACKET", "']'"},
+        {"TOK_MAIN", "'main'"}, {"TOK_VOID", "'void'"}, {"TOK_RETURN", "'return'"},
+        {"TOK_PUBLIC", "'public'"}, {"TOK_CLASS", "'class'"}, {"TOK_STATIC", "'static'"},
+        {"TOK_STRING_TYPE", "'String'"},
     };
     /* Longer names come first in the table where one is a prefix of another (TOK_INT_LIT before TOK_INT) */
     for (const auto& entry : names) {
@@ -326,6 +378,10 @@ void yyerror(const char* s) {
     std::string msg = friendlySyntaxMessage(s ? s : "Syntax error");
     if (yytext && yytext[0] != '\0' && yytext[0] != '\n' && yytext[0] != '\r') {
         msg += " (near '" + std::string(yytext) + "')";
+    }
+    if (msg.find("expecting 'main'") != std::string::npos ||
+        msg.find("unexpected end of file, expecting 'int'") != std::string::npos) {
+        msg += ". Every statement must be inside 'int main() { ... }'";
     }
 
     if (g_error_reporter) {

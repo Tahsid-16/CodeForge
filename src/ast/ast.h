@@ -24,6 +24,8 @@ class BlockNode;
 class IfNode;
 class WhileNode;
 class ForNode;
+class ReturnNode;
+class MainFunctionNode;
 class ProgramNode;
 
 // ============================================================================
@@ -54,6 +56,8 @@ public:
     virtual void visit(IfNode& node) = 0;
     virtual void visit(WhileNode& node) = 0;
     virtual void visit(ForNode& node) = 0;
+    virtual void visit(ReturnNode& node) = 0;
+    virtual void visit(MainFunctionNode& node) = 0;
     virtual void visit(ProgramNode& node) = 0;
 };
 
@@ -280,20 +284,47 @@ public:
     void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
 };
 
+// return expr;  /  return;   (only valid inside main)
+class ReturnNode : public StmtNode {
+public:
+    std::unique_ptr<ExprNode> value; // nullptr for a bare 'return;'
+
+    explicit ReturnNode(ExprNode* val = nullptr, int ln = 0)
+        : StmtNode(ln), value(val) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
+// ============================================================================
+// Entry Point: 'main' is a reserved keyword in CodeForge
+// ============================================================================
+class MainFunctionNode : public ASTNode {
+public:
+    DataType returnType;             // INT (int main) or VOID (void main / Java)
+    MainStyle style;
+    std::string className;           // Java only: the enclosing public class
+    std::unique_ptr<BlockNode> body;
+
+    MainFunctionNode(DataType retType, MainStyle mainStyle, BlockNode* mainBody,
+                     int ln = 0, std::string javaClass = "")
+        : ASTNode(ln),
+          returnType(retType),
+          style(mainStyle),
+          className(std::move(javaClass)),
+          body(mainBody) {}
+
+    void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
+};
+
 // ============================================================================
 // Root Compilation Unit
 // ============================================================================
 class ProgramNode : public ASTNode {
 public:
-    std::vector<std::unique_ptr<StmtNode>> statements;
+    std::unique_ptr<MainFunctionNode> mainFunction;
 
-    explicit ProgramNode(int ln = 1) : ASTNode(ln) {}
-
-    void addStatement(StmtNode* stmt) {
-        if (stmt) {
-            statements.emplace_back(stmt);
-        }
-    }
+    explicit ProgramNode(MainFunctionNode* mainFn = nullptr, int ln = 1)
+        : ASTNode(ln), mainFunction(mainFn) {}
 
     void accept(ASTVisitor& visitor) override { visitor.visit(*this); }
 };

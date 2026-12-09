@@ -263,6 +263,7 @@ int main(int argc, char* argv[]) {
                   << "\"tac\":" << tacGenerator.getProgram().toJson() << ","
                   << "\"output\":" << tacInterpreter.outputsToJson() << ","
                   << "\"runtimeError\":" << tacInterpreter.runtimeErrorToJson() << ","
+                  << "\"exitCode\":" << tacInterpreter.getExitCode() << ","
                   << "\"errors\":" << errorReporter.toJson()
                   << "}\n";
         return success ? 0 : 1;

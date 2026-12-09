@@ -13,6 +13,7 @@ private:
     SymbolTable& symbolTable_;
     ErrorReporter& errorReporter_;
     SourceLanguage targetLanguage_;
+    DataType mainReturnType_ = DataType::VOID; // Return type of the enclosing 'main'
 
     // Type system & strict-mode helpers
     static bool isNumeric(DataType type);
@@ -51,6 +52,8 @@ public:
     void visit(IfNode& node) override;
     void visit(WhileNode& node) override;
     void visit(ForNode& node) override;
+    void visit(ReturnNode& node) override;
+    void visit(MainFunctionNode& node) override;
     void visit(ProgramNode& node) override;
 };
 
