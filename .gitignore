@@ -1,5 +1,7 @@
 # Build output
+build/
 codeforge_compiler
+codeforge_compiler.exe
 *.o
 *.a
 *.so

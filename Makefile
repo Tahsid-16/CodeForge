@@ -21,6 +21,9 @@ CPP_SRCS = src/main.cpp \
            $(wildcard src/semantic/*.cpp) \
            $(wildcard src/codegen/*.cpp)
 
+# Headers are listed as dependencies so editing a .h file triggers a rebuild
+HEADERS  = $(wildcard src/*/*.h)
+
 ALL_SRCS = $(PARSER_SRC) $(LEXER_SRC) $(CPP_SRCS)
 OBJS     = $(patsubst %.cpp, $(BUILD_DIR)/%.o, $(notdir $(ALL_SRCS)))
 
@@ -38,7 +41,7 @@ $(LEXER_SRC): src/lexer/lexer.l $(PARSER_HDR)
 	$(FLEX) -o $(LEXER_SRC) src/lexer/lexer.l
 
 # Rule 3: Link all object files into the final compiler binary
-$(TARGET): $(PARSER_SRC) $(LEXER_SRC) $(CPP_SRCS)
+$(TARGET): $(PARSER_SRC) $(LEXER_SRC) $(CPP_SRCS) $(HEADERS)
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(ALL_SRCS) -o $(TARGET)
 
@@ -48,6 +51,7 @@ test: $(TARGET)
 	bash tests/test_lexer.sh
 	bash tests/test_parser.sh
 	bash tests/test_semantic.sh
+	bash tests/test_codegen.sh
 
 # Rule 5: Clean all generated artifacts and executables
 clean:
