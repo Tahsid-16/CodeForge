@@ -29,6 +29,11 @@ private:
     void checkPrintHeaders(const PrintNode& node);
     void checkInputTarget(InputTarget& target, InputFlavor flavor, DataType expected, bool hasExpected);
 
+    // Warnings (reported, but compilation continues)
+    static bool alwaysReturns(const StmtNode* stmt);
+    void visitStatements(std::vector<std::unique_ptr<StmtNode>>& statements);
+    void reportUnusedVariables();
+
     // Type system & strict-mode helpers
     static bool isNumeric(DataType type);
     static bool isAssignable(DataType target, DataType source);

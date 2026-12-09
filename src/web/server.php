@@ -18,6 +18,7 @@ function sendJsonError(int $statusCode, string $message, array $extra = []): voi
         'runtimeError' => null,
         'exitCode'     => 0,
         'inputsRead'   => [],
+        'warnings'     => [],
         'errors'       => [
             [
                 'phase'   => 'Server Error',

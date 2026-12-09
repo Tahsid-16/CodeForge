@@ -293,6 +293,7 @@ int main(int argc, char* argv[]) {
                   << "\"runtimeError\":" << tacInterpreter.runtimeErrorToJson() << ","
                   << "\"exitCode\":" << tacInterpreter.getExitCode() << ","
                   << "\"inputsRead\":" << stringsToJson(tacInterpreter.getInputsRead()) << ","
+                  << "\"warnings\":" << errorReporter.warningsToJson() << ","
                   << "\"errors\":" << errorReporter.toJson()
                   << "}\n";
         return success ? 0 : 1;
@@ -318,6 +319,8 @@ int main(int argc, char* argv[]) {
         std::cout << "\n";
     }
 
+    errorReporter.printWarningsToTerminal();
+
     if (errorReporter.hasErrors()) {
         errorReporter.printToTerminal();
         return 1;
@@ -340,6 +343,11 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "Semantic analysis passed with 0 errors.\n";
+    std::cout << "Semantic analysis passed with 0 errors";
+    if (errorReporter.warningCount() > 0) {
+        std::cout << " and " << errorReporter.warningCount()
+                  << (errorReporter.warningCount() == 1 ? " warning" : " warnings");
+    }
+    std::cout << ".\n";
     return 0;
 }

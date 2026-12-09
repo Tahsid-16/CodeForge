@@ -142,4 +142,21 @@ EOF2
 assert_fail_contains "plain cin needs using namespace std" \
     "$TMP_DIR/cin_no_using.cpp" --expect "'cin' was not declared in this scope"
 
+# Warnings (compilation still succeeds)
+assert_pass_contains "Warnings: used before set, unused, set-but-unused, unreachable" \
+    tests/valid/warnings.c --output --expect \
+    "[Warning] Line 7: Variable 'never_set' is used before it is given a value" \
+    "[Warning] Line 5: Unused variable 'unused'." \
+    "[Warning] Line 6: Variable 'set_only' is set but its value is never used." \
+    "[Warning] Line 13: Unreachable code" \
+    "passed with 0 errors and 4 warnings" \
+    "[Program exited with code 2]"
+
+assert_pass_contains "Warnings are listed in the JSON output" \
+    tests/valid/warnings_void_main.c --json --expect \
+    '"success":true' '"warnings":[{"phase":"Warning","line":3' "Return type of 'main' should be 'int'"
+
+assert_output_lacks "Clean demo program has no warnings" \
+    examples/demo_c.c --expect "[Warning]"
+
 finish_tests "Semantic"

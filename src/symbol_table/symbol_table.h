@@ -18,6 +18,7 @@ struct Symbol {
     int lineDeclared;
     bool isInitialized;
     bool isUsed;
+    bool warnedUninitialized = false; // 'used before set' is reported once per variable
 
     Symbol(std::string symName,
            DataType symType,

@@ -1128,29 +1128,33 @@ int main() {
   function renderProblems(data) {
     problemsList.replaceChildren();
     const errors = arr(data.errors);
+    const warnings = arr(data.warnings);
     const runtimeError = data.runtimeError || null;
     const total = errors.length + (runtimeError ? 1 : 0);
+    const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 
-    problemsCount.textContent = String(total);
+    problemsCount.textContent = String(total + warnings.length);
     problemsCount.classList.toggle("bad", total > 0);
 
-    if (total === 0) {
+    if (total === 0 && warnings.length === 0) {
       problemsHint.textContent = "No problems found.";
       problemsList.appendChild(el("div", "problems-ok", "The program compiled and ran cleanly."));
       setProblemsOpen(false);
       return;
     }
 
-    problemsHint.textContent = errors.length > 0
-      ? (errors.length === 1 ? "1 compile error" : errors.length + " compile errors") + (runtimeError ? " and a run-time stop" : "")
-      : "Stopped at run time";
+    const parts = [];
+    if (errors.length > 0) parts.push(plural(errors.length, "compile error"));
+    if (runtimeError) parts.push("a run-time stop");
+    if (warnings.length > 0) parts.push(plural(warnings.length, "warning"));
+    problemsHint.textContent = parts.join(", ");
 
-    errors.forEach((err) => {
+    const addRow = (err, isWarning) => {
       const hasLine = err.line > 0;
-      const btn = el("button", "problem");
+      const btn = el("button", isWarning ? "problem warn" : "problem");
       btn.type = "button";
       btn.disabled = !hasLine;
-      btn.appendChild(el("span", "problem-mark", "✕"));
+      btn.appendChild(el("span", "problem-mark", isWarning ? "!" : "✕"));
       const msg = el("span", "problem-msg");
       msg.appendChild(el("span", "problem-phase", err.phase || "Compiler error"));
       msg.appendChild(document.createTextNode(err.message || "Unknown error"));
@@ -1162,7 +1166,9 @@ int main() {
         btn.addEventListener("mouseleave", () => setFocusLine(0));
       }
       problemsList.appendChild(btn);
-    });
+    };
+    errors.forEach((err) => addRow(err, false));
+    warnings.forEach((w) => addRow(w, true));
 
     if (runtimeError) {
       const row = el("div", "problem warn");
@@ -1214,7 +1220,9 @@ int main() {
     const failed = updateStepper(data);
 
     if (data.success) {
-      setStatus("success", "Success (" + (data.language || LANGS[lang].label) + ")");
+      const warnCount = arr(data.warnings).length;
+      setStatus("success", "Success (" + (data.language || LANGS[lang].label) + ")" +
+        (warnCount > 0 ? " · " + warnCount + (warnCount === 1 ? " warning" : " warnings") : ""));
       activateView("output");
     } else if (data.runtimeError && errors.length === 0) {
       setStatus("runtime", "Runtime error");

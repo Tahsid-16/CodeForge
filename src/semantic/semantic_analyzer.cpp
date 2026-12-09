@@ -20,6 +20,11 @@ bool SemanticAnalyzer::analyze(ProgramNode& root) {
     reportedMissingHeaders_.clear();
     size_t errorsBefore = errorReporter_.errorCount();
     root.accept(*this);
+    // After a syntax error some statements are missing from the tree, so
+    // "unused variable" warnings would be wrong: only check a complete program
+    if (errorsBefore == 0) {
+        reportUnusedVariables();
+    }
     return errorReporter_.errorCount() == errorsBefore;
 }
 
@@ -143,6 +148,71 @@ void SemanticAnalyzer::checkBooleanCondition(const ExprNode* condition,
             "Condition in '" + context + "' must have type 'bool', got '" +
                 dataTypeToString(condition->inferredType) + "'.",
             col
+        );
+    }
+}
+
+// ============================================================================
+// Warnings
+// ============================================================================
+
+// True when a statement ends main on every path (so code after it can never run)
+bool SemanticAnalyzer::alwaysReturns(const StmtNode* stmt) {
+    if (!stmt) {
+        return false;
+    }
+    if (dynamic_cast<const ReturnNode*>(stmt)) {
+        return true;
+    }
+    if (const auto* block = dynamic_cast<const BlockNode*>(stmt)) {
+        for (const auto& child : block->statements) {
+            if (alwaysReturns(child.get())) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (const auto* ifNode = dynamic_cast<const IfNode*>(stmt)) {
+        return ifNode->elseBranch && alwaysReturns(ifNode->thenBranch.get()) &&
+               alwaysReturns(ifNode->elseBranch.get());
+    }
+    return false; // a loop body may run zero times
+}
+
+// Visits a statement list and warns once about statements after a 'return'
+void SemanticAnalyzer::visitStatements(std::vector<std::unique_ptr<StmtNode>>& statements) {
+    bool returned = false;
+    bool warned = false;
+    for (const auto& stmt : statements) {
+        if (!stmt) {
+            continue;
+        }
+        if (returned && !warned) {
+            errorReporter_.reportWarning(
+                stmt->line,
+                "Unreachable code: the 'return' above always ends main, so this never runs.",
+                stmt->column
+            );
+            warned = true;
+        }
+        stmt->accept(*this);
+        if (alwaysReturns(stmt.get())) {
+            returned = true;
+        }
+    }
+}
+
+void SemanticAnalyzer::reportUnusedVariables() {
+    for (const auto& sym : symbolTable_.getAllSymbols()) {
+        if (sym.isUsed) {
+            continue;
+        }
+        errorReporter_.reportWarning(
+            sym.lineDeclared,
+            sym.isInitialized
+                ? "Variable '" + sym.name + "' is set but its value is never used."
+                : "Unused variable '" + sym.name + "'.",
+            1
         );
     }
 }
@@ -317,6 +387,15 @@ void SemanticAnalyzer::visit(IdentifierNode& node) {
     sym->isUsed = true;
     node.inferredType = sym->type;
     node.resolvedScopeId = sym->scopeId;
+
+    if (!sym->isInitialized && !sym->warnedUninitialized) {
+        sym->warnedUninitialized = true;
+        errorReporter_.reportWarning(
+            node.line,
+            "Variable '" + node.name + "' is used before it is given a value (it will read as 0).",
+            node.column
+        );
+    }
 }
 
 void SemanticAnalyzer::visit(UnaryExprNode& node) {
@@ -794,11 +873,7 @@ void SemanticAnalyzer::visit(PrintNode& node) {
 
 void SemanticAnalyzer::visit(BlockNode& node) {
     node.scopeId = symbolTable_.enterScope("block");
-    for (const auto& stmt : node.statements) {
-        if (stmt) {
-            stmt->accept(*this);
-        }
-    }
+    visitStatements(node.statements);
     symbolTable_.exitScope();
 }
 
@@ -903,16 +978,22 @@ void SemanticAnalyzer::visit(MainFunctionNode& node) {
         );
     }
 
+    // C compilers accept 'void main' but the C standard expects 'int main'
+    if (!javaStyle && node.returnType == DataType::VOID &&
+        (targetLanguage_ == SourceLanguage::C || targetLanguage_ == SourceLanguage::AUTO)) {
+        errorReporter_.reportWarning(
+            node.line,
+            "Return type of 'main' should be 'int': prefer 'int main() { ... return 0; }'.",
+            node.column
+        );
+    }
+
     mainReturnType_ = node.returnType;
 
     // The body of main is the program's outermost local scope
     if (node.body) {
         node.body->scopeId = symbolTable_.enterScope("main");
-        for (const auto& stmt : node.body->statements) {
-            if (stmt) {
-                stmt->accept(*this);
-            }
-        }
+        visitStatements(node.body->statements);
         symbolTable_.exitScope();
     }
 }
